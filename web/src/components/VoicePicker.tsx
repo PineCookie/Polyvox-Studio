@@ -5,6 +5,7 @@ import type { VoiceChoice } from '../engines'
 import { importDialog } from '../importDialogs'
 import { formatStep } from '../format'
 import { useT } from '../i18n'
+import { useLoras, useRefresh } from '../queries'
 import { engineModel, groupVoices, incompatible, shortModel, unknownEngine, voiceHue } from '../voices'
 import type { Voice } from '../voices'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, RefreshIcon, SearchIcon } from './icons'
@@ -18,11 +19,9 @@ interface Props {
   loras: Lora[]
   selected: VoiceChoice
   onSelect: (choice: VoiceChoice) => void
-  onRefresh: () => void
   onImport: (file: File) => Promise<void>
   onImported: (id: string, engine: string) => void // a voice made here (GPT-SoVITS weights)
   onError: (message: string) => void
-  loading: boolean
 }
 
 /** A voice's round initial, coloured from its name. */
@@ -56,18 +55,10 @@ function rememberVoice(engine: string, lora: string | null) {
 /** What Synthesize speaks with, chosen in two steps: the model, then its base model or one of its
  * voices (trained LoRAs, imported or saved voices). Choosing a model brings back the voice last
  * used with it. Import actions sit at the foot of the voice list. */
-export function VoicePicker({
-  engines,
-  loras,
-  selected,
-  onSelect,
-  onRefresh,
-  onImport,
-  onImported,
-  onError,
-  loading,
-}: Props) {
+export function VoicePicker({ engines, loras, selected, onSelect, onImport, onImported, onError }: Props) {
   const t = useT()
+  const refresh = useRefresh()
+  const loading = useLoras().isFetching
   const voices = useMemo(() => groupVoices(loras, t), [loras, t])
   const [opened, setOpened] = useState<'model' | 'voice' | null>(null)
   const [filter, setFilter] = useState('')
@@ -312,7 +303,7 @@ export function VoicePicker({
           <button
             type="button"
             className="icon-button"
-            onClick={onRefresh}
+            onClick={() => refresh('loras')}
             disabled={loading}
             title={loading ? t.scanning : t.refresh}
             aria-label={t.refresh}

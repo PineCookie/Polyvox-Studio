@@ -3,6 +3,7 @@ import { cancelJob, downloadModels, listModels, setDownloadSource } from '../api
 import type { DownloadJob, DownloadWayId, ModelGroup, ModelInfo, ModelList } from '../api'
 import { formatDuration, formatSize } from '../format'
 import { useT } from '../i18n'
+import { useRefresh } from '../queries'
 import type { Messages } from '../i18n'
 import { useJob } from '../useJob'
 import { ProgressBar } from './RunList'
@@ -10,7 +11,6 @@ import { ProgressBar } from './RunList'
 interface Props {
   onError: (message: string) => void
   // After a download: features that needed a model may be available now.
-  onChanged: () => void
 }
 
 const SOURCES = ['', 'https://hf-mirror.com'] // labels: t.sources
@@ -43,15 +43,16 @@ function stateText(m: ModelInfo, t: Messages): [string, string] {
 }
 
 /** The models the studio uses: what is downloaded, and downloading the rest (from Hugging Face or a mirror). */
-export function ModelsView({ onError, onChanged }: Props) {
+export function ModelsView({ onError }: Props) {
   const t = useT()
+  const refreshShared = useRefresh()
   const [list, setList] = useState<ModelList | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [ways, setWays] = useState<Record<string, DownloadWayId>>({}) // by setting, for models with a choice
   const [source, setSource] = useState<string | null>(null) // as edited here; else the server's
   const [job, setJob] = useJob<DownloadJob>((j) => {
     refresh()
-    onChanged()
+    refreshShared('status', 'engines') // what can run now
     if (j.state === 'failed') onError(t.downloadFailed(j.error ?? ''))
   })
 

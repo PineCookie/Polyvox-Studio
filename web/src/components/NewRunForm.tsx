@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getStatus, planRun } from '../api'
+import { planRun } from '../api'
 import type {
   DatasetReport,
   Engine,
@@ -12,6 +12,7 @@ import type {
 } from '../api'
 import { datasetName, formatStep } from '../format'
 import { useT } from '../i18n'
+import { useStatus } from '../queries'
 import { DatasetReview } from './DatasetReview'
 import { SCHEDULE_KEYS, allNumbers, formDefaults, withValue } from '../trainParams'
 import { ParamsFields } from './ParamsFields'
@@ -65,15 +66,8 @@ export function NewRunForm({ datasets, runNames, activeRun, onStart, initialData
   const [valHoldout, setValHoldout] = useState(2)
   const [report, setReport] = useState<DatasetReport | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [gpu, setGpu] = useState<GpuProfile | null>(null)
+  const gpu: GpuProfile | null = useStatus().data?.gpu ?? null
   const [plan, setPlan] = useState<{ engine: string; plan: RunPlan } | null>(null)
-
-  useEffect(() => {
-    getStatus().then(
-      (s) => setGpu(s.gpu ?? null),
-      () => {},
-    )
-  }, [])
 
   const trainClips = report ? report.valid - (useValDataset ? 0 : Math.min(valHoldout, report.valid - 1)) : 0
   const seconds = report && report.valid > 0 ? (report.total_seconds * trainClips) / report.valid : 0

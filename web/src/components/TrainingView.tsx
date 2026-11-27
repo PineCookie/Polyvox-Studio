@@ -1,57 +1,38 @@
-import { useCallback, useEffect, useState } from 'react'
-import { appendNew, getRun, listDatasets, listEngines, listRuns, resumeRun, startRun, stopTraining } from '../api'
-import type { Engine, Lora, RunDetail as Run, RunSummary, TrainRequest } from '../api'
+import { useEffect, useState } from 'react'
+import { appendNew, getRun, resumeRun, startRun, stopTraining } from '../api'
+import type { RunDetail as Run, TrainRequest } from '../api'
 import { useT } from '../i18n'
+import { useDatasets, useEngines, useLoras, useRefresh, useRuns } from '../queries'
 import { NewRunForm } from './NewRunForm'
 import { RunDetail } from './RunDetail'
 import { NEW_RUN, RunList } from './RunList'
 
 interface Props {
-  loras: Lora[]
   onError: (message: string) => void
   onTryCheckpoint: (loraId: string) => void
   // Open the New run form with this dataset (from the Data tab).
   newRunDataset?: string
 }
 
-const LIST_POLL_MS = 4000
 const DETAIL_POLL_MS = 2000
 
 const isLive = (run: { status: string }) => run.status === 'running' || run.status === 'stopping'
 
-export function TrainingView({ loras, onError, onTryCheckpoint, newRunDataset }: Props) {
+export function TrainingView({ onError, onTryCheckpoint, newRunDataset }: Props) {
   const t = useT()
-  const [runs, setRuns] = useState<RunSummary[]>([])
-  const [runsLoaded, setRunsLoaded] = useState(false)
-  const [datasets, setDatasets] = useState<string[]>([])
+  const runsQuery = useRuns() // polled while this tab is open
+  const runs = runsQuery.data ?? []
+  const datasets = useDatasets().data ?? []
+  const loras = useLoras().data ?? []
+  // Their training forms (fields, this GPU's defaults): New run and the runs' Parameters tab.
+  const engines = useEngines().data ?? []
+  const refresh = useRefresh()
   const [selected, setSelected] = useState<string | null>(newRunDataset ? NEW_RUN : null)
   const [detail, setDetail] = useState<Run | null>(null)
-  // Their training forms (fields, this GPU's defaults): New run and the runs' Parameters tab.
-  const [engines, setEngines] = useState<Engine[]>([])
-  useEffect(() => {
-    listEngines().then(setEngines, (e: Error) => onError(e.message))
-  }, [onError])
 
   const activeRun = runs.find(isLive)?.name ?? null
-
-  const refreshRuns = useCallback(async () => {
-    try {
-      const list = await listRuns()
-      setRuns(list)
-      setRunsLoaded(true)
-      // First load: show the job in progress, else the most recent run, else the form.
-      setSelected((sel) => sel ?? (list.find(isLive) ?? list[0])?.name ?? NEW_RUN)
-    } catch (e) {
-      onError((e as Error).message)
-    }
-  }, [onError])
-
-  useEffect(() => {
-    refreshRuns()
-    listDatasets().then(setDatasets, (e: Error) => onError(e.message))
-    const timer = setInterval(refreshRuns, LIST_POLL_MS)
-    return () => clearInterval(timer)
-  }, [refreshRuns, onError])
+  // First load: show the job in progress, else the most recent run, else the form.
+  if (selected === null && runsQuery.data) setSelected((runs.find(isLive) ?? runs[0])?.name ?? NEW_RUN)
 
   // The selected run's detail, polled while it trains and refetched when its summary changes.
   const summary = runs.find((r) => r.name === selected)
@@ -95,7 +76,7 @@ export function TrainingView({ loras, onError, onTryCheckpoint, newRunDataset }:
     } catch (e) {
       onError((e as Error).message)
     }
-    await refreshRuns()
+    await refresh('runs')
   }
 
   async function start(params: TrainRequest) {
@@ -143,7 +124,7 @@ export function TrainingView({ loras, onError, onTryCheckpoint, newRunDataset }:
           selected={selected}
           onSelect={setSelected}
           onNew={() => setSelected(NEW_RUN)}
-          loading={!runsLoaded}
+          loading={!runsQuery.data}
           engines={engines}
         />
       </aside>

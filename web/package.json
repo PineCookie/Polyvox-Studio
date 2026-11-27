@@ -12,6 +12,7 @@
     "gen:api": "openapi-typescript openapi.json -o src/api.gen.ts && prettier --write src/api.gen.ts"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.4",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

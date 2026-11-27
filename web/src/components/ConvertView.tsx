@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { convertFileUrl, convertRecording, importLora } from '../api'
-import type { BackingMode, ConvertJob, Engine, EngineOptions, Lora, Status } from '../api'
+import type { BackingMode, ConvertJob, Engine, EngineOptions } from '../api'
 import { formatDuration, formatStep } from '../format'
 import { importDialog } from '../importDialogs'
 import { useT } from '../i18n'
+import { useLoras, useRefresh, useStatus } from '../queries'
 import { useJob } from '../useJob'
 import { AudioPlayer } from './AudioPlayer'
 import { ExportDialog } from './ExportDialog'
@@ -22,9 +23,6 @@ interface Result {
 
 interface Props {
   engine: Engine | null // the conversion engine (RVC); null while loading
-  loras: Lora[]
-  status: Status | null
-  onVoicesChanged: () => void
   onError: (message: string) => void
   onOpenModels: () => void
   hidden: boolean
@@ -39,9 +37,12 @@ function defaults(engine: Engine | null): EngineOptions {
 }
 
 /** Convert tab: a song or vocal recording sung / spoken again in an RVC voice. */
-export function ConvertView({ engine, loras, status, onVoicesChanged, onError, onOpenModels, hidden, pick }: Props) {
+export function ConvertView({ engine, onError, onOpenModels, hidden, pick }: Props) {
   const t = useT()
-  const voices = useMemo(() => loras.filter((l) => l.engine === engine?.id), [loras, engine])
+  const loras = useLoras().data
+  const status = useStatus().data ?? null
+  const refresh = useRefresh()
+  const voices = useMemo(() => (loras ?? []).filter((l) => l.engine === engine?.id), [loras, engine])
   const importer = importDialog(engine)
   const [voice, setVoice] = useState<string>(() => localStorage.getItem(VOICE_KEY) ?? '')
   const [file, setFile] = useState<File | null>(null)
@@ -98,7 +99,7 @@ export function ConvertView({ engine, loras, status, onVoicesChanged, onError, o
     setUnpacking(true)
     try {
       const { id } = await importLora(file)
-      onVoicesChanged()
+      refresh('loras')
       choose(id)
     } catch (e) {
       onError((e as Error).message)
@@ -394,7 +395,7 @@ export function ConvertView({ engine, loras, status, onVoicesChanged, onError, o
       {importing && importer && (
         <importer.Dialog
           onImported={(id) => {
-            onVoicesChanged()
+            refresh('loras')
             choose(id)
           }}
           onError={onError}

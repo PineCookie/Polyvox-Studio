@@ -13,14 +13,13 @@ interface Props {
   loras: Lora[]
   selected: VoiceChoice
   onSelect: (choice: VoiceChoice) => void
-  onRefresh: () => void
   onImported: (id: string, engine: string) => void // a saved-reference voice made here
   onError: (message: string) => void
 }
 
 /** What the chosen voice is, at the top of the settings: its checkpoint, its own reference clip,
  * Export, or (on a base model that can) Save as a voice. */
-export function VoiceDetails({ engines, loras, selected, onSelect, onRefresh, onImported, onError }: Props) {
+export function VoiceDetails({ engines, loras, selected, onSelect, onImported, onError }: Props) {
   const t = useT()
   const voices = useMemo(() => groupVoices(loras, t), [loras, t])
   const [exporting, setExporting] = useState<Lora | null>(null)
@@ -90,7 +89,6 @@ export function VoiceDetails({ engines, loras, selected, onSelect, onRefresh, on
               lora={current}
               count={engine.capabilities.voice_reference_clips ?? 1}
               search={engine.capabilities.reference_search}
-              onChanged={onRefresh}
               onError={onError}
             />
           )}

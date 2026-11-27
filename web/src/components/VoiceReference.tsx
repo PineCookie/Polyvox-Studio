@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { setVoiceReference, voiceReferenceUrl } from '../api'
 import type { Lora } from '../api'
 import { useT } from '../i18n'
+import { useRefresh } from '../queries'
 import type { ClipChoice } from '../referenceInputs'
 import { AudioPlayer } from './AudioPlayer'
 import { FilePicker } from './FilePicker'
@@ -14,14 +15,14 @@ interface Props {
   count: number
   // Its engine can test sets of clips by speaking them (capabilities.reference_search).
   search?: boolean
-  onChanged: () => void
   onError: (message: string) => void
 }
 
 /** A voice's default reference clip (GPT-SoVITS, S2-Pro, Drama 3): listen, read its transcript, and
  * replace it with dataset clips (chosen as in Synthesize) or an uploaded clip. */
-export function VoiceReference({ lora, count, search = false, onChanged, onError }: Props) {
+export function VoiceReference({ lora, count, search = false, onError }: Props) {
   const t = useT()
+  const refresh = useRefresh()
   const [editing, setEditing] = useState(false)
   const [source, setSource] = useState<'dataset' | 'clip'>('dataset')
   const [clips, setClips] = useState<ClipChoice>({ dataset: '', clips: [] })
@@ -39,7 +40,7 @@ export function VoiceReference({ lora, count, search = false, onChanged, onError
       await setVoiceReference(lora.id, source === 'dataset' ? { clips: chosen } : { audio: audio!, text })
       setEditing(false)
       setVersion((v) => v + 1)
-      onChanged()
+      refresh('loras') // its transcript is listed with it
     } catch (err) {
       onError((err as Error).message)
     } finally {

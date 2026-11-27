@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
-import { getTtsProgress } from '../api'
-import type { Engine, EngineOptions, EngineParam, ReferenceInput, SynthesisParams, TtsProgress } from '../api'
+import type { Engine, EngineOptions, EngineParam, ReferenceInput, SynthesisParams } from '../api'
 import { defaultOptions } from '../engines'
 import { formatDuration, formatSize } from '../format'
 import { useT } from '../i18n'
+import { useTtsProgress } from '../queries'
 import { emptyInput, inputAudio, lacksTranscript } from '../referenceInputs'
 import type { InputState } from '../referenceInputs'
 import { outsideTags, scoped, unknownTags } from '../tags'
@@ -17,7 +17,6 @@ import { ProgressBar } from './RunList'
 import { TagBar } from './TagBar'
 import { TaggedText } from './TaggedText'
 
-const POLL_MS = 400
 const TAGS_KEY = 'polyvox.showTags' // "0" once the tag strip was hidden; shown otherwise
 
 function tagsShown(): boolean {
@@ -32,21 +31,7 @@ function tagsShown(): boolean {
  * polled while it runs; also shown while History edits a clip. */
 export function SynthesisProgress() {
   const t = useT()
-  const [progress, setProgress] = useState<TtsProgress | null>(null)
-  useEffect(() => {
-    let alive = true
-    const poll = () =>
-      getTtsProgress().then(
-        (p) => alive && setProgress(p),
-        () => {},
-      )
-    poll()
-    const timer = setInterval(poll, POLL_MS)
-    return () => {
-      alive = false
-      clearInterval(timer)
-    }
-  }, [])
+  const progress = useTtsProgress().data
   if (!progress) return null
   const { phase, step, expected, attempt, elapsed } = progress
   if (phase === 'downloading') {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { importVoice, listDatasets } from '../api'
+import { importVoice } from '../api'
 import { useT } from '../i18n'
+import { useDatasets } from '../queries'
 
 interface Props {
   onImported: (id: string, engine: string) => void
@@ -24,14 +25,13 @@ export function RvcImportDialog({ onImported, onError, onClose }: Props) {
   const [path, setPath] = useState('')
   const [name, setName] = useState<string | null>(null) // null: follows the file name
   const [source, setSource] = useState<'dataset' | 'logs' | 'none'>('dataset')
-  const [datasets, setDatasets] = useState<string[]>([])
+  const datasets = useDatasets().data ?? []
   const [dataset, setDataset] = useState('')
   const [logs, setLogs] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     dialog.current?.showModal()
-    listDatasets().then(setDatasets, () => {})
   }, [])
 
   const voiceName = name ?? nameFromPath(path)

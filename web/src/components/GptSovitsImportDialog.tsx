@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { importVoice, listDatasets } from '../api'
+import { importVoice } from '../api'
 import { useT } from '../i18n'
+import { useDatasets } from '../queries'
 
 interface Props {
   onImported: (id: string, engine: string) => void
@@ -25,7 +26,7 @@ export function GptSovitsImportDialog({ onImported, onError, onClose }: Props) {
   const [gpt, setGpt] = useState('')
   const [name, setName] = useState<string | null>(null) // null: follows the SoVITS file name
   const [source, setSource] = useState<'dataset' | 'clip' | 'later'>('dataset')
-  const [datasets, setDatasets] = useState<string[]>([])
+  const datasets = useDatasets().data ?? []
   const [dataset, setDataset] = useState('')
   const [clip, setClip] = useState('')
   const [clipText, setClipText] = useState('')
@@ -33,7 +34,6 @@ export function GptSovitsImportDialog({ onImported, onError, onClose }: Props) {
 
   useEffect(() => {
     dialog.current?.showModal()
-    listDatasets().then(setDatasets, () => {})
   }, [])
 
   const voiceName = name ?? nameFromPath(sovits)

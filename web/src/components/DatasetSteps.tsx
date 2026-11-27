@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import {
-  DEFAULT_LUFS,
-  STEP_DEFAULTS,
-  addSource,
-  getStatus,
-  getStepStatus,
-  previewImport,
-  runRemaining,
-  runStep,
-} from '../api'
+import { DEFAULT_LUFS, STEP_DEFAULTS, addSource, getStepStatus, previewImport, runRemaining, runStep } from '../api'
 import type {
   AddSourceJob,
   Aligner,
@@ -22,6 +13,7 @@ import type {
 } from '../api'
 import { ALIGNER_LABEL, formatDuration, formatTimings } from '../format'
 import { useT } from '../i18n'
+import { useStatus } from '../queries'
 import { useJob } from '../useJob'
 import { JobProgress } from './JobProgress'
 import { SourcePreview } from './SourcePreview'
@@ -97,7 +89,7 @@ export function DatasetSteps({ id, onChanged, startAdding = false }: Props) {
   const summary = useSummary()
   const [status, setStatus] = useState<StepStatus | null>(null)
   const [settings, setSettings] = useState<StepSettings>(STEP_DEFAULTS)
-  const [available, setAvailable] = useState<CleanupOption[]>([])
+  const available: CleanupOption[] = useStatus().data?.cleanup ?? []
   const [error, setError] = useState<string | null>(null)
   const [what, setWhat] = useState('') // the running / last job: a step, 'add' or 'remaining'
   const [done, setDone] = useState<string | null>(null) // what the last job did
@@ -173,10 +165,6 @@ export function DatasetSteps({ id, onChanged, startAdding = false }: Props) {
   )
   useEffect(() => {
     refresh(true)
-    getStatus().then(
-      (s) => setAvailable(s.cleanup),
-      () => setAvailable([]),
-    )
   }, [refresh])
 
   async function start(name: string, call: () => Promise<StepJob | AddSourceJob>) {

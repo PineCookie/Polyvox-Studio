@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { editSpeech, getStatus, importLora, listEngines, listLoras, synthesize, unloadModel } from './api'
-import type { Engine, Lora, Status, SynthesisParams } from './api'
+import { useQueryClient } from '@tanstack/react-query'
+import { editSpeech, importLora, synthesize, unloadModel } from './api'
+import type { SynthesisParams } from './api'
 import { engineName, firstVoice } from './engines'
 import { formatStep } from './format'
 import type { VoiceChoice } from './engines'
@@ -14,6 +15,7 @@ import { StatusBar } from './components/StatusBar'
 import { ThemeToggle } from './components/ThemeToggle'
 import { LanguageToggle } from './components/LanguageToggle'
 import { useT } from './i18n'
+import { KEYS, onQueryError, useEngines, useLoras, useRefresh, useStatus } from './queries'
 import { SynthesisPanel } from './components/SynthesisPanel'
 import { TrainingView } from './components/TrainingView'
 import { VoiceDetails } from './components/VoiceDetails'
@@ -38,10 +40,12 @@ export default function App() {
   const [trainDataset, setTrainDataset] = useState<{ id: string; key: number } | null>(null)
   // Set by the Train tab's "Try" on a conversion engine's checkpoint (RVC): the Convert tab selects it.
   const [convertPick, setConvertPick] = useState<{ id: string; key: number } | null>(null)
-  const [status, setStatus] = useState<Status | null>(null)
-  const [loras, setLoras] = useState<Lora[]>([])
-  const [lorasLoading, setLorasLoading] = useState(true)
-  const [engines, setEngines] = useState<Engine[]>([])
+  const status = useStatus().data ?? null
+  const lorasQuery = useLoras()
+  const loras = lorasQuery.data ?? []
+  const engines = useEngines().data ?? []
+  const refresh = useRefresh()
+  const client = useQueryClient()
   const [voice, setVoice] = useState<VoiceChoice>({ engine: '', lora: null }) // set once the engines are known
   const [seed, setSeed] = useState<number | null>(null)
   const [clips, setClips] = useState<Clip[]>([])
@@ -49,39 +53,21 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const nextClipId = useRef(1)
   const showError = useCallback((message: string) => setError(message), [])
+  useEffect(() => onQueryError(showError), [showError])
+  const refreshStatus = () => refresh('status')
 
-  const refreshStatus = useCallback(() => {
-    getStatus().then(setStatus, (e: Error) => setError(e.message))
-  }, [])
-
-  const refreshLoras = useCallback(() => {
-    setLorasLoading(true)
-    listLoras()
-      .then(
-        (list) => {
-          setLoras(list)
-          // A checkpoint that disappeared leaves its engine's base model selected.
-          setVoice((v) => (v.lora && !list.some((l) => l.id === v.lora) ? { engine: v.engine, lora: null } : v))
-        },
-        (e: Error) => setError(e.message),
-      )
-      .finally(() => setLorasLoading(false))
-  }, [])
+  // The first engine's base model once the engines are known.
+  if (!voice.engine && engines.length) setVoice(firstVoice(engines))
+  // A checkpoint that disappeared leaves its engine's base model selected.
+  if (voice.lora && lorasQuery.data && !loras.some((l) => l.id === voice.lora)) {
+    setVoice({ engine: voice.engine, lora: null })
+  }
 
   useEffect(() => {
-    refreshStatus()
-    refreshLoras()
-    listEngines().then(
-      (list) => {
-        setEngines(list)
-        setVoice((v) => (v.engine ? v : firstVoice(list)))
-      },
-      (e: Error) => setError(e.message),
-    )
     // The server asks GitHub for a newer release in the background at startup: look again soon.
-    const later = setTimeout(refreshStatus, UPDATE_LOOK_MS)
+    const later = setTimeout(() => client.invalidateQueries({ queryKey: KEYS.status }), UPDATE_LOOK_MS)
     return () => clearTimeout(later)
-  }, [refreshStatus, refreshLoras])
+  }, [client])
 
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(() => {
     try {
@@ -180,7 +166,7 @@ export default function App() {
 
   async function unload() {
     try {
-      setStatus(await unloadModel())
+      client.setQueryData(KEYS.status, await unloadModel())
     } catch (e) {
       setError((e as Error).message)
     }
@@ -191,16 +177,13 @@ export default function App() {
     setTrainDataset(null)
     history.replaceState(null, '', next === 'synthesize' ? location.pathname : `#${next}`)
     // Training writes checkpoints and may unload the inference model.
-    if (next === 'synthesize' || next === 'convert') {
-      refreshLoras()
-      refreshStatus()
-    }
+    if (next === 'synthesize' || next === 'convert') refresh('loras', 'status')
   }
 
   async function importPackage(file: File) {
     try {
       const { id, engine } = await importLora(file)
-      refreshLoras()
+      refresh('loras')
       tryCheckpoint(id, engine) // the list isn't refreshed yet: give the engine
     } catch (e) {
       setError((e as Error).message)
@@ -209,7 +192,7 @@ export default function App() {
 
   // A voice made here (GPT-SoVITS weights imported, a reference saved): list it and speak with it.
   function voiceMade(id: string, engine: string) {
-    refreshLoras()
+    refresh('loras')
     setVoice({ engine, lora: id })
   }
 
@@ -306,11 +289,9 @@ export default function App() {
               loras={ttsLoras}
               selected={voice}
               onSelect={setVoice}
-              onRefresh={refreshLoras}
               onImport={importPackage}
               onImported={voiceMade}
               onError={showError}
-              loading={lorasLoading}
             />
           }
           voiceDetails={
@@ -319,7 +300,6 @@ export default function App() {
               loras={ttsLoras}
               selected={voice}
               onSelect={setVoice}
-              onRefresh={refreshLoras}
               onImported={voiceMade}
               onError={showError}
             />
@@ -339,18 +319,14 @@ export default function App() {
         hidden={tab !== 'convert'}
         pick={convertPick}
         engine={converter}
-        loras={loras}
-        status={status}
-        onVoicesChanged={refreshLoras}
         onError={showError}
         onOpenModels={() => switchTab('models')}
       />
-      {tab === 'prepare' && <PrepareView onError={showError} onTrain={trainOn} />}
-      {tab === 'models' && <ModelsView onError={showError} onChanged={refreshStatus} />}
+      {tab === 'prepare' && <PrepareView onTrain={trainOn} />}
+      {tab === 'models' && <ModelsView onError={showError} />}
       {tab === 'train' && (
         <TrainingView
           key={trainDataset?.key}
-          loras={loras}
           onError={showError}
           onTryCheckpoint={tryCheckpoint}
           newRunDataset={trainDataset?.id}
