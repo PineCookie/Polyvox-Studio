@@ -49,6 +49,29 @@ def test_read_manifest_resolves_manifest_relative_and_legacy_paths(data_dir):
     assert [e.split(":")[0] for e in errors] == ["Line 6", "Line 7"]
 
 
+def test_read_manifest_sees_every_change_and_hands_out_copies(data_dir):
+    import os
+
+    manifest = make_dataset(data_dir, "a")
+    root = manifests.legacy_root(data_dir)
+    entries, _ = manifests.read_manifest(manifest, root)
+    entries[0]["text"] = "changed by a caller"
+    assert manifests.read_manifest(manifest, root)[0][0]["text"] != "changed by a caller"
+
+    stamp = manifest.stat().st_mtime_ns
+    manifests.set_text(manifest, 0, "new text")
+    os.utime(manifest, ns=(stamp, stamp))  # rewritten within one clock tick
+    assert manifests.read_manifest(manifest, root)[0][0]["text"] == "new text"
+
+
+def test_a_rewritten_clip_gets_its_new_duration(data_dir):
+    manifest = make_dataset(data_dir, "a")
+    audio = manifests.read_manifest(manifest, manifests.legacy_root(data_dir))[0][0]["audio"]
+    seconds, rate = manifests.audio_info(audio)
+    sf.write(audio, np.zeros(int(rate * seconds / 2), dtype=np.float32), rate)  # trimmed in place
+    assert manifests.audio_info(audio)[0] == pytest.approx(seconds / 2)
+
+
 def test_inspect_reports_rates_durations_and_missing_files(data_dir):
     manifest = make_dataset(data_dir, "a")
     with manifest.open("a", encoding="utf-8") as f:

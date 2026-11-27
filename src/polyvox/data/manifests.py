@@ -10,9 +10,11 @@ their manifests with absolute paths, so both layouts train correctly.
 
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
 import json
+import os
 import random
 import statistics
 from collections import Counter
@@ -105,9 +107,24 @@ def read_manifest(path: Path, root: Path | None = None, untranscribed: bool = Fa
 
     Returns the usable entries and one error per malformed line. Clips without
     text are left out (training can't use them), unless ``untranscribed``.
+    Cached until the manifest changes: resolving every clip's path on disk is
+    too slow to repeat for every request. Manifests are rewritten by renaming a
+    new file over them, so a change also gives a new st_ino (see read_sidecar).
     """
+    path = path.resolve()
+    st = path.stat()
+    entries, errors = _parsed(str(path), st.st_mtime_ns, st.st_size, st.st_ino, str(root or ""), untranscribed)
+    copies = [{k: copy.deepcopy(v) if isinstance(v, dict | list) else v for k, v in e.items()} for e in entries]
+    return copies, list(errors)  # callers may change their entries
+
+
+@functools.lru_cache(maxsize=32)
+def _parsed(
+    path_: str, mtime_ns: int, size: int, file_id: int, root_: str, untranscribed: bool
+) -> tuple[tuple[dict, ...], tuple[str, ...]]:
+    path, root = Path(path_), Path(root_) if root_ else None
     entries, errors = [], []
-    manifest_dir = path.resolve().parent
+    manifest_dir = path.parent
     with path.open("r", encoding="utf-8") as f:
         for lineno, line in enumerate(f, 1):
             entry, error = _parse_line(line, untranscribed)
@@ -119,7 +136,7 @@ def read_manifest(path: Path, root: Path | None = None, untranscribed: bool = Fa
             if isinstance(entry.get("ref_audio"), str) and entry["ref_audio"]:
                 entry["ref_audio"] = _resolve_audio(entry["ref_audio"], manifest_dir, root)
             entries.append(entry)
-    return entries, errors
+    return tuple(entries), tuple(errors)
 
 
 def rewrite_manifest(path: Path, change, backup: bool = True) -> int:
@@ -249,9 +266,11 @@ def drop_keys(manifest_dir: Path, keys: set[str]) -> None:
 
 def write_manifest(entries: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as f:
+    tmp = path.with_name(f".{path.name}.tmp")  # renamed over it: a new file for read_manifest's cache
+    with tmp.open("w", encoding="utf-8", newline="\n") as f:
         for entry in entries:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    tmp.replace(path)
 
 
 @dataclass
@@ -280,6 +299,11 @@ class ClipPage:
 
 def row_key(audio: str, manifest_dir: Path) -> str:
     """A clip's key in the sidecar files: its path relative to the manifest, else as is."""
+    return _row_key(audio, str(manifest_dir))
+
+
+@functools.lru_cache(maxsize=200_000)
+def _row_key(audio: str, manifest_dir: str) -> str:
     path = Path(audio)
     return path.relative_to(manifest_dir).as_posix() if path.is_relative_to(manifest_dir) else audio
 
@@ -323,18 +347,23 @@ def _entries_for_review(path: Path, root: Path | None) -> tuple[tuple[str, str],
 
 
 @functools.lru_cache(maxsize=200_000)
-def _seconds(audio: str, mtime_ns: int) -> float | None:
-    try:
-        return sf.info(audio).duration
-    except Exception:
-        return None
+def _info(audio: str, mtime_ns: int, size: int) -> tuple[float, int]:
+    info = sf.info(audio)
+    return info.duration, info.samplerate
+
+
+def audio_info(audio: str) -> tuple[float, int]:
+    """A clip's (duration, sample rate), cached until the file changes (trimming and
+    clean-up rewrite clips in place). Raises when it is missing or unreadable."""
+    st = os.stat(audio)
+    return _info(audio, st.st_mtime_ns, st.st_size)
 
 
 def _clip_seconds(audio: str) -> float | None:
-    """A clip's duration, cached until the file changes (trimming rewrites clips)."""
+    """A clip's duration; None when it is missing or unreadable."""
     try:
-        return _seconds(audio, Path(audio).stat().st_mtime_ns)
-    except OSError:
+        return audio_info(audio)[0]
+    except Exception:
         return None
 
 
@@ -543,12 +572,16 @@ def _capped(messages: list[str], total: int, what: str) -> list[str]:
 
 
 def inspect(path: Path, root: Path | None = None) -> DatasetReport:
+    manifest_dir = path.resolve().parent
     clips, line_errors = read_manifest(path, root, untranscribed=True)
-    all_entries = [e for e in clips if e["text"]]
-    entries, _ = training_entries(path, root)
-    excluded = excluded_keys(path.resolve().parent)
-    untranscribed = sum(not e["text"] and row_key(e["audio"], path.resolve().parent) not in excluded for e in clips)
-    report = DatasetReport(samples=len(entries), dropped=len(all_entries) - len(entries), untranscribed=untranscribed)
+    excluded = excluded_keys(manifest_dir)
+    kept = [e for e in clips if row_key(e["audio"], manifest_dir) not in excluded]
+    entries = [e for e in kept if e["text"]]  # what training uses (training_entries)
+    report = DatasetReport(
+        samples=len(entries),
+        dropped=sum(bool(e["text"]) for e in clips) - len(entries),
+        untranscribed=len(kept) - len(entries),
+    )
     durations: list[float] = []
     rates: Counter[int] = Counter()
     # Malformed lines are left out of a run's manifest copy, so they only warn;
@@ -559,17 +592,17 @@ def inspect(path: Path, root: Path | None = None) -> DatasetReport:
 
     for entry in entries:
         try:
-            info = sf.info(entry["audio"])
+            seconds, rate = audio_info(entry["audio"])
         except Exception as e:
             error_count += 1
             if len(errors) < MAX_REPORTED:
                 reason = "file not found" if not Path(entry["audio"]).is_file() else str(e)
                 errors.append(f"{entry['audio']}: {reason}")
             continue
-        durations.append(info.duration)
-        rates[info.samplerate] += 1
-        short += info.duration < SHORT_CLIP_S
-        long += info.duration > LONG_CLIP_S
+        durations.append(seconds)
+        rates[rate] += 1
+        short += seconds < SHORT_CLIP_S
+        long += seconds > LONG_CLIP_S
 
     report.valid = len(durations)
     report.errors = _capped(errors, error_count, "errors")
