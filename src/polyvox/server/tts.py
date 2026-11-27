@@ -1,4 +1,5 @@
-"""Speech synthesis, its progress, and ASR of a reference clip."""
+"""Speech synthesis (answered directly, or as a job with takes as they finish), its progress, and
+ASR of a reference clip."""
 
 from __future__ import annotations
 
@@ -6,26 +7,85 @@ import dataclasses
 import io
 import json
 import os
+import re
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Annotated
 
 import soundfile as sf
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from .. import engines, vram
 from ..data import audio_io, manifests, references
+from ..jobs import Job
 from ..prep.aligner import AlignService
 from ..prep.asr import load_audio
 from .context import Studio, checked, found, same_gpu, save_upload
-from .schemas import ReferenceClipsIn, TakesIn, TakesOut, TranscriptOut, TtsProgressOut
+from .schemas import JobOut, ReferenceClipsIn, TakesIn, TakesOut, TranscriptOut, TtsProgressOut
+
+RESULTS = Path(tempfile.gettempdir()) / "polyvox-tts"  # a folder per synthesis job; older ones pruned
+KEEP_RESULTS = 30  # the UI fetches a finished take at once: these are only for a while
+PART_NAME = re.compile(r"part_\d+")
+
+
+class OutOfMemory(RuntimeError):
+    """Synthesis ran out of GPU memory (the message says what to do)."""
 
 
 def temporary_wav() -> Path:
     fd, name = tempfile.mkstemp(prefix="polyvox_reference_", suffix=".wav")
     os.close(fd)
     return Path(name)
+
+
+def prune_results() -> None:
+    if not RESULTS.is_dir():
+        return
+    folders = sorted((p for p in RESULTS.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in folders[KEEP_RESULTS - 1 :]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+@dataclasses.dataclass
+class SynthesisForm:
+    text: str
+    engine: str | None
+    options: str | None
+    control: str
+    lora_id: str | None
+    prompt_text: str | None
+    seed: int | None
+    reference_audio: UploadFile | None
+    reference_clips: str | None
+    prompt_audio: UploadFile | None
+    prompt_clips: str | None
+
+
+def synthesis_form(
+    text: Annotated[str, Form()],
+    engine: Annotated[str | None, Form()] = None,  # none: engines.default()
+    # The engine's settings (its params in /api/engines) as a JSON object.
+    options: Annotated[str | None, Form()] = None,
+    control: Annotated[str, Form()] = "",  # style / voice description
+    lora_id: Annotated[str | None, Form()] = None,
+    prompt_text: Annotated[str | None, Form()] = None,
+    seed: Annotated[int | None, Form()] = None,
+    # The engine's reference inputs (capabilities.reference_inputs) by slot, each an
+    # upload or dataset clips as JSON (ReferenceClipsIn). An upload in reference_audio
+    # with prompt_text and no prompt audio is the prompt too (as before the slots).
+    reference_audio: Annotated[UploadFile | None, File()] = None,
+    reference_clips: Annotated[str | None, Form()] = None,
+    prompt_audio: Annotated[UploadFile | None, File()] = None,
+    prompt_clips: Annotated[str | None, Form()] = None,
+) -> SynthesisForm:
+    """The form both synthesis routes take."""
+    return SynthesisForm(
+        text, engine, options, control, lora_id, prompt_text, seed, reference_audio, reference_clips, prompt_audio,
+        prompt_clips,
+    )  # fmt: skip
 
 
 def router(s: Studio) -> APIRouter:
@@ -40,39 +100,24 @@ def router(s: Studio) -> APIRouter:
         manifest = found(manifests.resolve, s.settings.data_dir, chosen.dataset)
         return checked(references.clips, manifest, chosen.indices, manifests.legacy_root(s.settings.data_dir))
 
-    @api.post("/api/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
-    def tts(
-        text: Annotated[str, Form()],
-        engine: Annotated[str | None, Form()] = None,  # none: engines.default()
-        # The engine's settings (its params in /api/engines) as a JSON object.
-        options: Annotated[str | None, Form()] = None,
-        control: Annotated[str, Form()] = "",  # style / voice description
-        lora_id: Annotated[str | None, Form()] = None,
-        prompt_text: Annotated[str | None, Form()] = None,
-        seed: Annotated[int | None, Form()] = None,
-        # The engine's reference inputs (capabilities.reference_inputs) by slot, each an
-        # upload or dataset clips as JSON (ReferenceClipsIn). An upload in reference_audio
-        # with prompt_text and no prompt audio is the prompt too (as before the slots).
-        reference_audio: Annotated[UploadFile | None, File()] = None,
-        reference_clips: Annotated[str | None, Form()] = None,
-        prompt_audio: Annotated[UploadFile | None, File()] = None,
-        prompt_clips: Annotated[str | None, Form()] = None,
-    ) -> Response:
-        engine = engine or engines.default()
+    def prepared(form: SynthesisForm) -> tuple[engines.Engine, engines.SynthesisRequest, list[Path]]:
+        """The engine and its request for ``form``, with the uploaded / joined clips saved as files
+        (the list: to remove once spoken; never the dataset's own clips)."""
+        engine = form.engine or engines.default()
         tts_engine = s.registry.get(engine)
         if tts_engine is None:
             raise HTTPException(404, f"Unknown engine '{engine}'.")
         if reason := tts_engine.unavailable():
             raise HTTPException(503, f"{tts_engine.name} can't run here: {reason}")
         try:
-            values = json.loads(options) if options else {}
+            values = json.loads(form.options) if form.options else {}
             if not isinstance(values, dict):
                 raise ValueError("options must be a JSON object.")
         except ValueError as e:
             raise HTTPException(422, f"Invalid options: {e}") from e
         given = {
-            "reference": (reference_audio, dataset_clips(reference_clips) if reference_clips else []),
-            "prompt": (prompt_audio, dataset_clips(prompt_clips) if prompt_clips else []),
+            "reference": (form.reference_audio, dataset_clips(form.reference_clips) if form.reference_clips else []),
+            "prompt": (form.prompt_audio, dataset_clips(form.prompt_clips) if form.prompt_clips else []),
         }
         if any(audio and clips for audio, clips in given.values()):
             raise HTTPException(422, "Give an uploaded clip or dataset clips, not both.")
@@ -85,8 +130,7 @@ def router(s: Studio) -> APIRouter:
         if any(given["prompt"]) and caps.reference_input("prompt") is None:
             raise HTTPException(422, f"{tts_engine.name} takes no prompt to continue from.")
         s.refuse_tts_during_prep()
-        s.make_room_for_tts(tts_engine)
-        temporary: list[Path] = []  # removed afterwards (never the dataset's own clips)
+        temporary: list[Path] = []
 
         def upload(file: UploadFile) -> Path:
             # As WAV when soundfile can't read it (e.g. m4a): voxcpm can't without a system FFmpeg.
@@ -113,49 +157,118 @@ def router(s: Studio) -> APIRouter:
                 ref_path, _, extra = from_clips(clips, "reference")
             elif audio:
                 ref_path = upload(audio)
-                said = prompt_text  # no prompt audio: the reference is the prompt too (SynthesisRequest)
+                said = form.prompt_text  # no prompt audio: the reference is the prompt too (SynthesisRequest)
             audio, clips = given["prompt"]
             if clips:
                 prompt_wav, said, _ = from_clips(clips, "prompt")
             elif audio:
-                prompt_wav, said = upload(audio), prompt_text
+                prompt_wav, said = upload(audio), form.prompt_text
             spec = caps.reference_input("prompt")
             if prompt_wav and spec and spec.transcript == "required" and not (said or "").strip():
                 raise ValueError(f"{tts_engine.name}'s prompt needs its transcript.")
             request = engines.SynthesisRequest(
-                text=text,
-                style=control,
-                lora_id=lora_id or None,
+                text=form.text,
+                style=form.control,
+                lora_id=form.lora_id or None,
                 reference_wav=ref_path,
                 extra_references=extra,
                 prompt_wav=prompt_wav,
                 prompt_text=said,
-                seed=seed,
+                seed=form.seed,
                 options=values,
             )
+        except BaseException as e:
+            for path in temporary:
+                path.unlink(missing_ok=True)
+            if isinstance(e, ValueError | OSError):
+                raise HTTPException(422, str(e)) from e
+            raise
+        return tts_engine, request, temporary
+
+    def speak(tts_engine: engines.Engine, request: engines.SynthesisRequest) -> engines.SynthesisResult:
+        """Synthesize, in this caller's turn (Studio.tts_turns); running out of GPU memory raises
+        OutOfMemory with what to do about it."""
+        s.make_room_for_tts(tts_engine)
+        try:
             with phase_times.watching(tts_engine):
-                result = tts_engine.synthesize(request)
-        except KeyError as e:
-            raise HTTPException(404, str(e.args[0])) from e
-        except ValueError as e:
-            raise HTTPException(422, str(e)) from e
+                return tts_engine.synthesize(request)
         except Exception as e:
             if not vram.is_oom(e):
                 raise
             vram.free_cache()
-            raise HTTPException(
-                507,
+            raise OutOfMemory(
                 "Out of GPU memory. Speech synthesis needs about 8 GB; free the GPU (other programs, Unload "
-                "models) or try a shorter text.",
+                "models) or try a shorter text."
             ) from e
+
+    @api.post("/api/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+    def tts(form: Annotated[SynthesisForm, Depends(synthesis_form)]) -> Response:
+        """Speech for ``text``, answered when it is done (the UI uses /api/tts/jobs instead)."""
+        tts_engine, request, temporary = prepared(form)
+        try:
+            with s.tts_turns.turn():
+                result = speak(tts_engine, request)
+        except KeyError as e:
+            raise HTTPException(404, str(e.args[0])) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except OutOfMemory as e:
+            raise HTTPException(507, str(e)) from e
         finally:
             for path in temporary:
                 path.unlink(missing_ok=True)
-
         buf = io.BytesIO()
         sf.write(buf, result.audio, result.sample_rate, format="WAV")
         headers = {"X-Seed": str(result.seed)} if result.seed is not None else {}
         return Response(buf.getvalue(), media_type="audio/wav", headers=headers)
+
+    @api.post("/api/tts/jobs", status_code=202)
+    def tts_job(form: Annotated[SynthesisForm, Depends(synthesis_form)]) -> JobOut:
+        """Speech for ``text`` as a job: queued behind earlier ones (phase "queued", total = how many
+        are ahead), then "speaking" (done / total = takes finished / expected; total 0: not known
+        ahead). Engines that speak a long text in takes leave each as part_<i> as it is done; the
+        whole is "take" (GET /api/tts/jobs/<job>/<name>). Result: {parts, seed, seconds}. Cancel
+        stops it while queued or between generation steps."""
+        tts_engine, request, temporary = prepared(form)
+        cloning = bool(request.reference_wav or request.prompt_wav or request.lora_id)
+        expected = len(tts_engine.takes(form.text, cloning)) if tts_engine.capabilities.takes else 0
+
+        def run(job: Job) -> dict:
+            try:
+                prune_results()
+                out = RESULTS / job.id
+                out.mkdir(parents=True)
+                parts = 0
+
+                def on_part(audio, rate: int) -> None:
+                    nonlocal parts
+                    sf.write(out / f"part_{parts}.wav", audio, rate)
+                    parts += 1
+                    job.progress("speaking", parts, expected)
+
+                request.on_part = on_part
+                with s.tts_turns.turn(lambda ahead: job.progress("queued", 0, ahead)):
+                    job.progress("speaking", 0, expected)
+                    result = speak(tts_engine, request)
+                sf.write(out / "take.wav", result.audio, result.sample_rate)
+                seconds = sf.info(out / "take.wav").duration
+                return {"parts": parts, "seed": result.seed, "seconds": round(seconds, 2)}
+            finally:
+                for path in temporary:
+                    path.unlink(missing_ok=True)
+
+        title = f"Speak “{form.text.strip()[:40]}”"
+        return JobOut(**s.jobs.start("tts", title, run, label=tts_engine.id).public())
+
+    @api.get("/api/tts/jobs/{job_id}/{name}", response_class=FileResponse)
+    def tts_job_file(job_id: str, name: str) -> FileResponse:
+        """A synthesis job's audio: "take" (the whole, once done) or "part_<i>" (a finished take)."""
+        if not re.fullmatch(r"[\w-]+", job_id) or not (name == "take" or PART_NAME.fullmatch(name)):
+            raise HTTPException(404, "No such file.")
+        path = RESULTS / job_id / f"{name}.wav"
+        if not path.is_file():
+            raise HTTPException(404, "No such file (kept for the last few syntheses).")
+        return FileResponse(path, media_type="audio/wav")
 
     cpu_align: list[AlignService] = []  # for edits whose engine holds the aligner's GPU
 
@@ -194,7 +307,7 @@ def router(s: Studio) -> APIRouter:
 
         path = audio_io.to_wav(save_upload(audio))
         try:
-            with phase_times.watching(tts_engine):
+            with s.tts_turns.turn(), phase_times.watching(tts_engine):
                 result = tts_engine.edit(engines.EditRequest(path, text, new_text, align, seed))
         except ValueError as e:
             raise HTTPException(422, str(e)) from e

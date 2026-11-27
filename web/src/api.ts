@@ -320,7 +320,20 @@ export async function getTtsProgress(): Promise<TtsProgress> {
   return (await request('/api/tts/progress')).json()
 }
 
-export async function synthesize(p: SynthesisParams): Promise<SynthesisOutput> {
+// A take spoken as a job (POST /api/tts/jobs): queued, then speaking; done = takes finished so far.
+export type TtsJob = Job<{ parts: number; seed: number | null; seconds: number }>
+
+/** Queue speech for the text: a job whose audio is at ttsFileUrl(job.id, 'take') once done, and its
+ * takes at 'part_<i>' as they finish (engines that speak a long text in takes). */
+export async function startSynthesis(p: SynthesisParams): Promise<TtsJob> {
+  return (await request('/api/tts/jobs', { method: 'POST', body: synthesisForm(p) })).json()
+}
+
+export function ttsFileUrl(jobId: string, name: 'take' | `part_${number}`): string {
+  return `/api/tts/jobs/${encodeURIComponent(jobId)}/${name}`
+}
+
+function synthesisForm(p: SynthesisParams): FormData {
   const form = new FormData()
   form.set('engine', p.engine)
   form.set('text', p.text)
@@ -336,10 +349,7 @@ export async function synthesize(p: SynthesisParams): Promise<SynthesisOutput> {
   }
   form.set('options', JSON.stringify(p.options))
   if (p.seed !== null) form.set('seed', String(p.seed))
-
-  const resp = await request('/api/tts', { method: 'POST', body: form })
-  const seed = resp.headers.get('X-Seed')
-  return { audio: await resp.blob(), seed: seed === null ? null : Number(seed) }
+  return form
 }
 
 export interface EditOutput extends SynthesisOutput {

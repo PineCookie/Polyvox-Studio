@@ -178,6 +178,9 @@ class SynthesisRequest:
     # Values for the engine's Params, by name; missing ones take their defaults.
     options: dict = field(default_factory=dict)
     prompt_wav: Path | None = None
+    # Engines that speak a long text in parts (takes) hand each finished part's audio here (mono, at
+    # the given rate) before the whole: the UI can play the first ones while the rest is spoken.
+    on_part: Callable[[np.ndarray, int], None] | None = None
 
     def __post_init__(self):
         if self.prompt_wav is None and (self.prompt_text or "").strip():

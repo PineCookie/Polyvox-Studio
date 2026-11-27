@@ -114,7 +114,8 @@ export function ParamSlider({
 interface Props {
   // The engine of the chosen voice: its settings and what it can do.
   engine: Engine | null
-  busy: boolean
+  busy: boolean // an edit runs: Generate waits
+  speaking: boolean // takes are queued or being spoken: Generate queues more, progress shows
   seed: number | null
   onSeedChange: (seed: number | null) => void
   onGenerate: (params: Omit<SynthesisParams, 'loraId' | 'engine'>) => void
@@ -137,6 +138,7 @@ interface Props {
 export function SynthesisPanel({
   engine,
   busy,
+  speaking,
   seed,
   onSeedChange,
   onGenerate,
@@ -351,7 +353,7 @@ export function SynthesisPanel({
               {busy ? t.generating : t.generate}
             </button>
           </div>
-          {busy && (
+          {(busy || speaking) && (
             <div className="composer-progress">
               <SynthesisProgress />
             </div>

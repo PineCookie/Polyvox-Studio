@@ -12,7 +12,8 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,48 @@ _current = threading.local()  # the job this thread runs (JobRunner._run)
 def current() -> Job | None:
     """The job the calling thread runs, if any (code deep in a job checks its cancel request)."""
     return getattr(_current, "job", None)
+
+
+def checkpoint() -> None:
+    """Raise JobCancelled when the job this thread runs was asked to stop (a no-op outside jobs):
+    for loops deep in a job, e.g. an engine's generation steps."""
+    job = current()
+    if job is not None and job.cancel_requested:
+        raise JobCancelled()
+
+
+class Turns:
+    """One at a time, in the order asked (a lock alone is not first come, first served)."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._next = 0  # the ticket the next caller gets
+        self._serving = 0  # the ticket whose turn it is
+        self._gone: set[int] = set()  # tickets given up while waiting
+
+    @contextmanager
+    def turn(self, waiting: Callable[[int], None] = lambda ahead: None) -> Iterator[None]:
+        """Wait for this caller's turn; `waiting(ahead)` is called now and then meanwhile with how
+        many are ahead (it may raise, e.g. JobCancelled: the turn is given up)."""
+        with self._cond:
+            ticket = self._next
+            self._next += 1
+            try:
+                while ticket != self._serving:
+                    waiting(ticket - self._serving)
+                    self._cond.wait(0.25)
+            except BaseException:
+                self._gone.add(ticket)
+                raise
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._serving += 1
+                while self._serving in self._gone:
+                    self._gone.discard(self._serving)
+                    self._serving += 1
+                self._cond.notify_all()
 
 
 @dataclass

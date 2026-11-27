@@ -11,9 +11,10 @@ const JOB_POLL_MS = 700
 // waits a little longer (about 15 s in all).
 const MAX_FAILURES = 6
 
-/** The job being followed (set it to a freshly started one); `onEnd` runs once when it stops running. */
-export function useJob<J extends Job>(onEnd: (job: J) => void) {
-  const [started, setStarted] = useState<J | null>(null)
+/** The job being followed (set it to a freshly started one, or give it as `initial`); `onEnd` runs
+ * once when it stops running. */
+export function useJob<J extends Job>(onEnd: (job: J) => void, initial: J | null = null) {
+  const [started, setStarted] = useState<J | null>(initial)
   const client = useQueryClient()
   const onEndRef = useRef(onEnd)
   useEffect(() => {

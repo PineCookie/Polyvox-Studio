@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ... import lora_library, models, vram
+from ... import jobs, lora_library, models, vram
 from ...config import Settings
 from ...lora_library import LoraCheckpoint
 from . import layout
@@ -275,6 +275,7 @@ class InferenceService:
             elif i == 1:
                 p.phase, self._fresh = "generating", False
             p.step = i + 1
+            jobs.checkpoint()  # Cancel, between steps
 
         _step_hook = on_step
         try:

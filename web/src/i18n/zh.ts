@@ -285,6 +285,12 @@ export const zh: Messages = {
   download: '下载',
   remove: '移除',
   removeClip: '移除此条',
+  takeQueued: (ahead) => (ahead > 0 ? `排队中 · 前面还有 ${ahead} 条` : '排队中'),
+  takeSpeaking: '正在生成…',
+  takePart: (n, total) => (total > 0 ? `第 ${n} 段 / 共 ${total} 段` : `第 ${n} 段`),
+  cancelTake: '取消',
+  generationFailed: '生成失败。',
+  takeFetchFailed: (status) => `无法取回音频（${status}）。`,
   editWords: '修改文字',
   editHint: (engine) =>
     `可以改词、加词或删词。${engine} 只重新说改动的词（加词或删词时连同后面一个词），这条音频的其余部分保持不变。`,

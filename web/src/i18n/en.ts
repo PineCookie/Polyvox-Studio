@@ -265,6 +265,13 @@ export const en = {
   download: 'Download',
   remove: 'Remove',
   removeClip: 'Remove clip',
+  // A take still being spoken (a job): waiting its turn, speaking, its finished parts.
+  takeQueued: (ahead: number) => (ahead > 0 ? `Waiting · ${ahead} ahead` : 'Waiting'),
+  takeSpeaking: 'Speaking…',
+  takePart: (n: number, total: number) => (total > 0 ? `Part ${n} of ${total}` : `Part ${n}`),
+  cancelTake: 'Cancel',
+  generationFailed: 'The take failed.',
+  takeFetchFailed: (status: number) => `The take couldn't be fetched (${status}).`,
   editWords: 'Edit words',
   editHint: (engine: string) =>
     `Change, add or remove words. ${engine} speaks only the changed words again (with the word after an insertion or deletion); the rest of the take stays as it is.`,

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ... import lora_library, vram
+from ... import jobs, lora_library, vram
 from ...config import Settings
 from ...models import ModelSpec
 from ..base import Capabilities, Engine, Param, ReferenceInput, SynthesisRequest, SynthesisResult, TagGroup
@@ -348,6 +348,8 @@ class FishS2Engine(Engine):
                     tokens = prompt.build(rt.tokenizer, c.codebooks, c.semantic_begin, part, reference, history[-1:])
                     codes = rt.generate(tokens, sampling, MAX_FRAMES, self._count)
                     history.append((part, codes))
+                    if req.on_part and len(parts) > 1:
+                        req.on_part(rt.codec.decode(codes.to(rt.device)).float().cpu().numpy(), rt.codec.sample_rate)
                 codes = torch.cat([h[1] for h in history], 1)
                 if codes.shape[1] == 0:
                     raise ValueError("Fish Audio S2-Pro made no audio for this text.")
@@ -361,6 +363,7 @@ class FishS2Engine(Engine):
     def _count(self) -> None:
         self._progress.phase = "generating"
         self._progress.step += 1
+        jobs.checkpoint()  # Cancel, between frames
 
     def _ensure_runtime(self) -> Runtime:
         if self._runtime is None:

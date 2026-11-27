@@ -161,8 +161,55 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Tts */
+    /**
+     * Tts
+     * @description Speech for ``text``, answered when it is done (the UI uses /api/tts/jobs instead).
+     */
     post: operations['tts_api_tts_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/tts/jobs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Tts Job
+     * @description Speech for ``text`` as a job: queued behind earlier ones (phase "queued", total = how many
+     *     are ahead), then "speaking" (done / total = takes finished / expected; total 0: not known
+     *     ahead). Engines that speak a long text in takes leave each as part_<i> as it is done; the
+     *     whole is "take" (GET /api/tts/jobs/<job>/<name>). Result: {parts, seed, seconds}. Cancel
+     *     stops it while queued or between generation steps.
+     */
+    post: operations['tts_job_api_tts_jobs_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/tts/jobs/{job_id}/{name}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Tts Job File
+     * @description A synthesis job's audio: "take" (the whole, once done) or "part_<i>" (a finished take).
+     */
+    get: operations['tts_job_file_api_tts_jobs__job_id___name__get']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -1235,6 +1282,34 @@ export interface components {
     }
     /** Body_tts_api_tts_post */
     Body_tts_api_tts_post: {
+      /** Text */
+      text: string
+      /** Engine */
+      engine?: string | null
+      /** Options */
+      options?: string | null
+      /**
+       * Control
+       * @default
+       */
+      control: string
+      /** Lora Id */
+      lora_id?: string | null
+      /** Prompt Text */
+      prompt_text?: string | null
+      /** Seed */
+      seed?: number | null
+      /** Reference Audio */
+      reference_audio?: string | null
+      /** Reference Clips */
+      reference_clips?: string | null
+      /** Prompt Audio */
+      prompt_audio?: string | null
+      /** Prompt Clips */
+      prompt_clips?: string | null
+    }
+    /** Body_tts_job_api_tts_jobs_post */
+    Body_tts_job_api_tts_jobs_post: {
       /** Text */
       text: string
       /** Engine */
@@ -2907,6 +2982,69 @@ export interface operations {
         content: {
           'audio/wav': unknown
         }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  tts_job_api_tts_jobs_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_tts_job_api_tts_jobs_post']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JobOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  tts_job_file_api_tts_jobs__job_id___name__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        job_id: string
+        name: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       /** @description Validation Error */
       422: {

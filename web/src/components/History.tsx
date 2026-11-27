@@ -1,5 +1,8 @@
 import { useState } from 'react'
+import { cancelJob, ttsFileUrl } from '../api'
+import type { TtsJob } from '../api'
 import { useT } from '../i18n'
+import { useJob } from '../useJob'
 import { AudioPlayer } from './AudioPlayer'
 import { DownloadIcon, MoreIcon } from './icons'
 import { Popover } from './Popover'
@@ -14,6 +17,7 @@ export interface Clip {
   elapsedMs: number
   createdAt: Date
   edited?: [number, number] // an edit's new audio, in seconds
+  job?: TtsJob // still being spoken (url not set yet): its job
 }
 
 interface Props {
@@ -24,6 +28,8 @@ interface Props {
   editor: string | null
   busy: boolean
   onEdit: (clip: Clip, newText: string) => Promise<boolean>
+  // A take's job ended (done, failed or cancelled).
+  onSpoken: (clip: Clip, job: TtsJob) => void
 }
 
 function fileName(clip: Clip): string {
@@ -35,7 +41,7 @@ function fileName(clip: Clip): string {
 }
 
 /** The takes of this session, newest first, under the editor. */
-export function History({ clips, ...props }: Props) {
+export function History({ clips, onSpoken, ...props }: Props) {
   const t = useT()
   return (
     <section className="takes" aria-label={t.history}>
@@ -47,16 +53,51 @@ export function History({ clips, ...props }: Props) {
         <p className="takes-empty muted">{t.historyEmpty}</p>
       ) : (
         <ol className="take-list">
-          {clips.map((clip) => (
-            <Take key={clip.id} clip={clip} {...props} />
-          ))}
+          {clips.map((clip) =>
+            clip.job ? (
+              <PendingTake key={clip.id} clip={clip} job={clip.job} onSpoken={onSpoken} />
+            ) : (
+              <Take key={clip.id} clip={clip} {...props} />
+            ),
+          )}
         </ol>
       )}
     </section>
   )
 }
 
-function Take({ clip, onUseSeed, onRemove, editor, busy, onEdit }: { clip: Clip } & Omit<Props, 'clips'>) {
+/** A take still being spoken: waiting its turn or speaking, its finished parts playable already. */
+function PendingTake({ clip, job: initial, onSpoken }: { clip: Clip; job: TtsJob; onSpoken: Props['onSpoken'] }) {
+  const t = useT()
+  const [job] = useJob<TtsJob>((j) => onSpoken(clip, j), initial)
+  const current = job ?? initial
+  const queued = current.phase === 'queued'
+  return (
+    <li className="take pending">
+      <div className="take-top">
+        <p className="take-text">{clip.text}</p>
+        <div className="take-actions">
+          <button type="button" className="ghost small" onClick={() => cancelJob(current.id).catch(() => {})}>
+            {t.cancelTake}
+          </button>
+        </div>
+      </div>
+      <p className="take-meta">
+        <span className="spinner" aria-hidden />
+        <span>{queued ? t.takeQueued(current.total) : t.takeSpeaking}</span>
+        <span className="take-voice">{clip.voice}</span>
+      </p>
+      {Array.from({ length: queued ? 0 : current.done }, (_, i) => (
+        <div key={i} className="take-part">
+          <span className="muted">{t.takePart(i + 1, current.total)}</span>
+          <AudioPlayer url={ttsFileUrl(current.id, `part_${i}`)} />
+        </div>
+      ))}
+    </li>
+  )
+}
+
+function Take({ clip, onUseSeed, onRemove, editor, busy, onEdit }: { clip: Clip } & Omit<Props, 'clips' | 'onSpoken'>) {
   const t = useT()
   const [draft, setDraft] = useState<string | null>(null) // the new text while editing
   const [editing, setEditing] = useState(false)

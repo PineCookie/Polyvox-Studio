@@ -241,6 +241,7 @@
     "/api/tts": {
       "post": {
         "summary": "Tts",
+        "description": "Speech for ``text``, answered when it is done (the UI uses /api/tts/jobs instead).",
         "operationId": "tts_api_tts_post",
         "requestBody": {
           "content": {
@@ -258,6 +259,87 @@
             "content": {
               "audio/wav": {}
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tts/jobs": {
+      "post": {
+        "summary": "Tts Job",
+        "description": "Speech for ``text`` as a job: queued behind earlier ones (phase \"queued\", total = how many\nare ahead), then \"speaking\" (done / total = takes finished / expected; total 0: not known\nahead). Engines that speak a long text in takes leave each as part_<i> as it is done; the\nwhole is \"take\" (GET /api/tts/jobs/<job>/<name>). Result: {parts, seed, seconds}. Cancel\nstops it while queued or between generation steps.",
+        "operationId": "tts_job_api_tts_jobs_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_tts_job_api_tts_jobs_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tts/jobs/{job_id}/{name}": {
+      "get": {
+        "summary": "Tts Job File",
+        "description": "A synthesis job's audio: \"take\" (the whole, once done) or \"part_<i>\" (a finished take).",
+        "operationId": "tts_job_file_api_tts_jobs__job_id___name__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -2828,6 +2910,125 @@
           "text"
         ],
         "title": "Body_tts_api_tts_post"
+      },
+      "Body_tts_job_api_tts_jobs_post": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "control": {
+            "type": "string",
+            "title": "Control",
+            "default": ""
+          },
+          "lora_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora Id"
+          },
+          "prompt_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Text"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "reference_audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Audio"
+          },
+          "reference_clips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Clips"
+          },
+          "prompt_audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Audio"
+          },
+          "prompt_clips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Clips"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Body_tts_job_api_tts_jobs_post"
       },
       "Capabilities": {
         "properties": {

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ... import lora_library, vram
+from ... import jobs, lora_library, vram
 from ...config import Settings
 from ...models import ModelSpec
 from ..base import Capabilities, Engine, Param, ReferenceInput, SynthesisRequest, SynthesisResult
@@ -297,6 +297,7 @@ class GptSovitsEngine(Engine):
     def _count(self) -> None:
         self._progress.step += 1
         self._progress.phase = "generating"  # (after a first call's compiling)
+        jobs.checkpoint()  # Cancel, between tokens
 
     def _phase(self, phase: str) -> None:
         self._progress.phase = phase

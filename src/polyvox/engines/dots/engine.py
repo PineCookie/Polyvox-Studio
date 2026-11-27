@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ... import lora_library, models, vram
+from ... import jobs, lora_library, models, vram
 from ...config import Settings
 from ...models import ModelSpec
 from ..base import Capabilities, Engine, Param, ReferenceInput, SynthesisRequest, SynthesisResult
@@ -224,6 +224,7 @@ class DotsEngine(Engine):
             for patch in stream(model, *args, **kw):
                 progress.phase = "generating"
                 progress.step += 1
+                jobs.checkpoint()  # Cancel, between patches
                 yield patch
             self._compiling = False
 

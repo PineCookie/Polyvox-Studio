@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { editSpeech, importLora, synthesize, unloadModel } from './api'
-import type { SynthesisParams } from './api'
+import { cancelJob, editSpeech, importLora, startSynthesis, ttsFileUrl, unloadModel } from './api'
+import type { SynthesisParams, TtsJob } from './api'
 import { engineName, firstVoice } from './engines'
 import { formatStep } from './format'
 import type { VoiceChoice } from './engines'
@@ -86,28 +86,45 @@ export default function App() {
     return lora.step !== null ? `${lora.voice} · ${t.stepLabel(formatStep(lora.step))}` : lora.voice
   }
 
+  // Generate queues a take (a job): it shows in the takes at once and is filled in when spoken.
   async function generate(params: Omit<SynthesisParams, 'loraId' | 'engine'>) {
-    setBusy(true)
     setError(null)
-    const started = performance.now()
     try {
-      const out = await synthesize({ ...params, engine: voice.engine, loraId: voice.lora })
+      const job = await startSynthesis({ ...params, engine: voice.engine, loraId: voice.lora })
       const clip: Clip = {
         id: nextClipId.current++,
-        url: URL.createObjectURL(out.audio),
+        url: '',
         text: params.text.trim(),
         voice: voiceLabel(),
-        seed: out.seed,
-        elapsedMs: performance.now() - started,
+        seed: null,
+        elapsedMs: 0,
         createdAt: new Date(),
+        job,
       }
       setClips((prev) => [clip, ...prev])
     } catch (e) {
       setError((e as Error).message)
-    } finally {
-      setBusy(false)
-      refreshStatus()
     }
+  }
+
+  async function spoken(clip: Clip, job: TtsJob) {
+    const drop = () => setClips((prev) => prev.filter((c) => c.id !== clip.id))
+    if (job.state === 'failed') setError(job.error ?? t.generationFailed)
+    if (job.state !== 'done') return drop()
+    try {
+      // Kept in the page (the server keeps a take's files only for a while).
+      const resp = await fetch(ttsFileUrl(job.id, 'take'))
+      if (!resp.ok) throw new Error(t.takeFetchFailed(resp.status))
+      const url = URL.createObjectURL(await resp.blob())
+      const elapsedMs = Date.now() - clip.createdAt.getTime()
+      setClips((prev) =>
+        prev.map((c) => (c.id === clip.id ? { ...c, url, seed: job.result.seed, elapsedMs, job: undefined } : c)),
+      )
+    } catch (e) {
+      setError((e as Error).message)
+      drop()
+    }
+    refreshStatus()
   }
 
   // Engines that convert recordings (RVC) have their own tab; Synthesize lists the others and their voices.
@@ -150,7 +167,8 @@ export default function App() {
   function removeClip(id: number) {
     setClips((prev) => {
       const clip = prev.find((c) => c.id === id)
-      if (clip) {
+      if (clip?.job) cancelJob(clip.job.id).catch(() => {})
+      else if (clip) {
         URL.revokeObjectURL(clip.url)
         forgetPeaks(clip.url)
       }
@@ -269,6 +287,7 @@ export default function App() {
         <SynthesisPanel
           engine={engines.find((e) => e.id === voice.engine) ?? null}
           busy={busy}
+          speaking={clips.some((c) => c.job)}
           seed={seed}
           onSeedChange={setSeed}
           onGenerate={generate}
@@ -306,6 +325,7 @@ export default function App() {
             editor={editor ? editor.name : null}
             busy={busy}
             onEdit={editClip}
+            onSpoken={spoken}
           />
         </SynthesisPanel>
       </main>

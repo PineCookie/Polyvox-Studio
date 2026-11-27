@@ -17,7 +17,7 @@ from .. import models, timing, vram
 from ..config import Settings
 from ..data import manifests
 from ..engines import Engine
-from ..jobs import JobRunner
+from ..jobs import JobRunner, Turns
 from ..prep import checks
 from ..prep import separation as separation_mod
 from ..prep.aligner import AlignService
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 # Job kinds (JobRunner.start) of dataset work, which loads ASR / aligner / separation models.
 PREP_JOBS = ("import", "step", "normalize")
 # Job kinds that keep a speech or conversion engine on the GPU.
-ENGINE_JOBS = ("convert", "reference_search")
+ENGINE_JOBS = ("convert", "reference_search", "tts")
 
 
 def cuda_index(device: str) -> int | None:
@@ -71,6 +71,8 @@ class Studio:
     gpu_gb: float | None
     profile: vram.Profile
     updates: UpdateCheck | None = None  # None: not checked (POLYVOX_UPDATE_CHECK=0, tests)
+    # Syntheses and edits take turns, in the order asked (a queue of takes).
+    tts_turns: Turns = dataclasses.field(default_factory=Turns)
 
     @functools.cached_property
     def phase_times(self) -> PhaseTimes:

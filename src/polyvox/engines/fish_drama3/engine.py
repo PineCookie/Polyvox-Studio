@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from ... import vram
+from ... import jobs, vram
 from ...config import Settings
 from ...lora_library import VOICE_FILE
 from ...models import ModelSpec, Source
@@ -510,6 +510,8 @@ class FishDrama3Engine(Engine):
                         logger.warning("Drama 3: a take ran to its cap (%d frames for ~%d); drawing again", cap, want)
                         self._progress.step = start
                     takes.append(codes)
+                    if req.on_part and len(parts) > 1:
+                        req.on_part(rt.codec.decode(codes.to(rt.device)).float().cpu().numpy(), rt.codec.sample_rate)
                 codes = torch.cat(takes, 1)
                 if codes.shape[1] == 0:
                     raise ValueError("Fish Audio Drama 3 made no audio for this text.")
@@ -577,6 +579,7 @@ class FishDrama3Engine(Engine):
     def _count(self) -> None:
         self._progress.phase = "generating"
         self._progress.step += 1
+        jobs.checkpoint()  # Cancel, between frames
 
     def _ensure_runtime(self) -> Runtime:
         if self._runtime is None:

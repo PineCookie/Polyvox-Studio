@@ -3412,6 +3412,27 @@ input[type='range'] {
   gap: 10px;
 }
 
+/* A take still being spoken: its state, then its finished parts as they come. */
+.take.pending {
+  border-style: dashed;
+}
+
+.take.pending .take-meta {
+  align-items: center;
+  padding-left: 0;
+}
+
+.take.pending .spinner {
+  width: 10px;
+  height: 10px;
+}
+
+.take-part {
+  display: grid;
+  gap: 2px;
+  font-size: 0.76rem;
+}
+
 .take-text {
   flex: 1;
   min-width: 0;
