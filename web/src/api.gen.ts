@@ -220,12 +220,7 @@ export interface paths {
     }
     /**
      * Tts Progress
-     * @description The running synthesis: phase (idle | loading | preparing | compiling |
-     *     generating), step and expected steps (an estimate; the text decides when
-     *     it stops), attempt (VoxCPM retries a run-away generation) and elapsed seconds. While a
-     *     model it needs downloads first: phase downloading, model (its name), step / expected in MB.
-     *     In loading / compiling: phase_elapsed (seconds in it) and last_time (how long it took the
-     *     last time on this computer; None: not measured yet).
+     * @description The running synthesis (Studio.synthesis_progress); /api/events pushes the same.
      */
     get: operations['tts_progress_api_tts_progress_get']
     put?: never
@@ -1078,6 +1073,29 @@ export interface paths {
     }
     /** Result File */
     get: operations['result_file_api_convert__job_id___name__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/events': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Events
+     * @description Server-sent events: ``job`` (JobOut, when a job changes), ``tts`` (TtsProgressOut),
+     *     ``training`` ({run, stopping, logged} or null: the run training and how far its logs have
+     *     grown; at most one a second while it only logs), ``status`` (ask GET /api/status again).
+     *     A new connection first gets the current state of each.
+     */
+    get: operations['events_api_events_get']
     put?: never
     post?: never
     delete?: never
@@ -4395,6 +4413,26 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  events_api_events_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/event-stream': unknown
         }
       }
     }

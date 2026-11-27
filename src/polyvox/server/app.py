@@ -28,7 +28,7 @@ from ..prep.singing import SingingService
 from ..speaker import SpeakerService
 from ..training import TrainingConflict, TrainingManager
 from ..updates import UpdateCheck
-from . import clips, convert, datasets, loras, status, tts
+from . import clips, convert, datasets, events, loras, status, tts
 from . import training as training_routes
 from .context import Studio, free_gpu_for_training
 from .guard import RequestGuard
@@ -111,6 +111,7 @@ def create_app(
         studio.training.shutdown()  # saves a checkpoint
 
     app = FastAPI(title="Polyvox Studio", lifespan=lifespan)
+    app.state.studio = studio
     app.add_middleware(RequestGuard, allowed_hosts=settings.allowed_hosts)
 
     @app.exception_handler(TrainingConflict)
@@ -121,7 +122,7 @@ def create_app(
     def model_unavailable(request: Request, exc: models.ModelUnavailable) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=503)
 
-    for area in (status, tts, loras, datasets, clips, training_routes, convert):
+    for area in (status, tts, loras, datasets, clips, training_routes, convert, events):
         app.include_router(area.router(studio))
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

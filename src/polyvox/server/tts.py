@@ -14,12 +14,11 @@ import soundfile as sf
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from pydantic import ValidationError
 
-from .. import engines, models, vram
+from .. import engines, vram
 from ..data import audio_io, manifests, references
 from ..prep.aligner import AlignService
 from ..prep.asr import load_audio
 from .context import Studio, checked, found, same_gpu, save_upload
-from .phase_times import ONE_OFF, PhaseTimes
 from .schemas import ReferenceClipsIn, TakesIn, TakesOut, TranscriptOut, TtsProgressOut
 
 
@@ -31,7 +30,7 @@ def temporary_wav() -> Path:
 
 def router(s: Studio) -> APIRouter:
     api = APIRouter()
-    phase_times = PhaseTimes(s.settings.models_dir / ".phase-times.json")
+    phase_times = s.phase_times
 
     def dataset_clips(value: str) -> list[references.Clip]:
         try:
@@ -224,25 +223,8 @@ def router(s: Studio) -> APIRouter:
 
     @api.get("/api/tts/progress")
     def tts_progress() -> TtsProgressOut:
-        """The running synthesis: phase (idle | loading | preparing | compiling |
-        generating), step and expected steps (an estimate; the text decides when
-        it stops), attempt (VoxCPM retries a run-away generation) and elapsed seconds. While a
-        model it needs downloads first: phase downloading, model (its name), step / expected in MB.
-        In loading / compiling: phase_elapsed (seconds in it) and last_time (how long it took the
-        last time on this computer; None: not measured yet)."""
-        if (fetching := models.active_download()) is not None:
-            return TtsProgressOut(phase="downloading", model=fetching["name"], step=fetching["done"],
-                                  expected=fetching["total"], attempt=1, elapsed=0.0)  # fmt: skip
-        progresses = [(e.id, e.progress()) for e in s.registry.values()]
-        engine_id, progress = next((p for p in progresses if p[1]["phase"] != "idle"), progresses[0])
-        if progress["phase"] in ONE_OFF:
-            now = phase_times.current(engine_id)
-            progress = {
-                **progress,
-                "phase_elapsed": round(now[1], 1) if now and now[0] == progress["phase"] else None,
-                "last_time": phase_times.last(engine_id, progress["phase"]),
-            }
-        return TtsProgressOut(**progress)
+        """The running synthesis (Studio.synthesis_progress); /api/events pushes the same."""
+        return TtsProgressOut(**s.synthesis_progress())
 
     @api.post("/api/asr")
     def transcribe(

@@ -362,6 +362,21 @@ class TrainingManager:
         job = self._job
         return job.run if job else None
 
+    def activity(self) -> dict | None:
+        """The training job's run, whether it was asked to stop and how far its logs have grown
+        (two stats: cheap enough to watch for changes), or None."""
+        job = self._job
+        if job is None:
+            return None
+        run_dir = job.stop_file.parent
+        logged = 0
+        for log in (run_dir / CONSOLE_FILE, run_dir / "checkpoints" / "train.log"):
+            try:
+                logged += log.stat().st_size
+            except OSError:
+                pass
+        return {"run": job.run, "stopping": job.stop_requested, "logged": logged}
+
     def start(self, params: TrainParams) -> RunDetail:
         engine = self._engine(params.engine)
         data_dir = self.settings.data_dir

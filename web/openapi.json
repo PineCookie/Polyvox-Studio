@@ -349,7 +349,7 @@
     "/api/tts/progress": {
       "get": {
         "summary": "Tts Progress",
-        "description": "The running synthesis: phase (idle | loading | preparing | compiling |\ngenerating), step and expected steps (an estimate; the text decides when\nit stops), attempt (VoxCPM retries a run-away generation) and elapsed seconds. While a\nmodel it needs downloads first: phase downloading, model (its name), step / expected in MB.\nIn loading / compiling: phase_elapsed (seconds in it) and last_time (how long it took the\nlast time on this computer; None: not measured yet).",
+        "description": "The running synthesis (Studio.synthesis_progress); /api/events pushes the same.",
         "operationId": "tts_progress_api_tts_progress_get",
         "responses": {
           "200": {
@@ -2362,6 +2362,21 @@
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "summary": "Events",
+        "description": "Server-sent events: ``job`` (JobOut, when a job changes), ``tts`` (TtsProgressOut),\n``training`` ({run, stopping, logged} or null: the run training and how far its logs have\ngrown; at most one a second while it only logs), ``status`` (ask GET /api/status again).\nA new connection first gets the current state of each.",
+        "operationId": "events_api_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {}
             }
           }
         }

@@ -15,7 +15,7 @@ import { StatusBar } from './components/StatusBar'
 import { ThemeToggle } from './components/ThemeToggle'
 import { LanguageToggle } from './components/LanguageToggle'
 import { useT } from './i18n'
-import { KEYS, onQueryError, useEngines, useLoras, useRefresh, useStatus } from './queries'
+import { KEYS, onQueryError, useEngines, useEvents, useLoras, useRefresh, useStatus } from './queries'
 import { SynthesisPanel } from './components/SynthesisPanel'
 import { TrainingView } from './components/TrainingView'
 import { VoiceDetails } from './components/VoiceDetails'
@@ -24,7 +24,6 @@ import { VoicePicker } from './components/VoicePicker'
 // Speech first (text, then recordings), then the workflow behind voices: raw audio -> dataset -> training.
 const TABS = ['synthesize', 'convert', 'prepare', 'train', 'models'] as const
 type Tab = (typeof TABS)[number]
-const UPDATE_LOOK_MS = 8000 // when to look again for the server's update check
 const DISMISSED_UPDATE_KEY = 'polyvox.dismissedUpdate' // the newer version whose notice was dismissed
 
 function tabFromHash(): Tab {
@@ -54,6 +53,7 @@ export default function App() {
   const nextClipId = useRef(1)
   const showError = useCallback((message: string) => setError(message), [])
   useEffect(() => onQueryError(showError), [showError])
+  useEvents() // jobs, progress, training and status, as the server reports them (also a newer release)
   const refreshStatus = () => refresh('status')
 
   // The first engine's base model once the engines are known.
@@ -62,12 +62,6 @@ export default function App() {
   if (voice.lora && lorasQuery.data && !loras.some((l) => l.id === voice.lora)) {
     setVoice({ engine: voice.engine, lora: null })
   }
-
-  useEffect(() => {
-    // The server asks GitHub for a newer release in the background at startup: look again soon.
-    const later = setTimeout(() => client.invalidateQueries({ queryKey: KEYS.status }), UPDATE_LOOK_MS)
-    return () => clearTimeout(later)
-  }, [client])
 
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(() => {
     try {

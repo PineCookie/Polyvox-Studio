@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import importlib.metadata
 import logging
 import os
@@ -26,6 +27,7 @@ from ..prep.singing import SingingService
 from ..speaker import SpeakerService
 from ..training import TrainingManager
 from ..updates import UpdateCheck, current_version
+from .phase_times import ONE_OFF, PhaseTimes
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,34 @@ class Studio:
     gpu_gb: float | None
     profile: vram.Profile
     updates: UpdateCheck | None = None  # None: not checked (POLYVOX_UPDATE_CHECK=0, tests)
+
+    @functools.cached_property
+    def phase_times(self) -> PhaseTimes:
+        """How long loading / compiling took the last time, per engine (progress hints)."""
+        return PhaseTimes(self.settings.models_dir / ".phase-times.json")
+
+    def synthesis_progress(self) -> dict:
+        """The running synthesis (TtsProgressOut): phase (idle | downloading | loading | preparing |
+        compiling | generating), step and expected steps (an estimate: the text decides when it
+        stops), attempt (VoxCPM retries a run-away generation) and elapsed seconds. While a model it
+        needs downloads first: phase downloading, model (its name), step / expected in MB. In
+        loading / compiling: phase_elapsed (seconds in it) and last_time (how long it took the last
+        time on this computer; None: not measured yet)."""
+        if (fetching := models.active_download()) is not None:
+            return {"phase": "downloading", "model": fetching["name"], "step": fetching["done"],
+                    "expected": fetching["total"], "attempt": 1, "elapsed": 0.0}  # fmt: skip
+        progresses = [(e.id, e.progress()) for e in self.registry.values()]
+        engine_id, progress = next((p for p in progresses if p[1]["phase"] != "idle"), progresses[0])
+        if progress["phase"] == "idle":  # what an idle engine last did isn't news
+            return {"phase": "idle", "step": 0, "expected": None, "attempt": 0, "elapsed": 0.0}
+        if progress["phase"] in ONE_OFF:
+            now = self.phase_times.current(engine_id)
+            progress = {
+                **progress,
+                "phase_elapsed": round(now[1], 1) if now and now[0] == progress["phase"] else None,
+                "last_time": self.phase_times.last(engine_id, progress["phase"]),
+            }
+        return progress
 
     def cleanup_models(self) -> dict[str, str]:
         """Import clean-up option -> its RoFormer checkpoint ("" = not available). Looked up
