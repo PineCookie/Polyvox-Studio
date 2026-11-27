@@ -217,7 +217,11 @@ export function NewRunForm({ datasets, runNames, activeRun, onStart, initialData
       </p>
     )
 
-  const samples = current?.samples ?? { every: Number(params.valid_interval) || 0, unit: 'steps' }
+  // The plan's, unless it has no interval (none set): the form's own.
+  const fallback = Number(params.valid_interval) || 0
+  const samples = current?.samples
+    ? { ...current.samples, every: current.samples.every ?? fallback }
+    : { every: fallback, unit: 'steps' }
   const validation = (
     <fieldset className="field">
       <legend>{t.validation}</legend>

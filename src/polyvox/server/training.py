@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from ..training import RunDetail, RunSummary, TrainParams
 from .context import Studio, checked, found
-from .schemas import PlanIn, PlanOut, ResumeIn
+from .schemas import PlanIn, PlanOut, ResumeIn, SimilarityOut, StoppingOut
 
 logger = logging.getLogger(__name__)
 
@@ -46,22 +46,22 @@ def router(s: Studio) -> APIRouter:
         return checked(training.resume, name, body.num_iters if body else None)
 
     @api.post("/api/training/stop")
-    def stop_training() -> dict:
+    def stop_training() -> StoppingOut:
         training.stop()
-        return {"stopping": training.active_run}
+        return StoppingOut(stopping=training.active_run)
 
     @api.get("/api/training/runs/{name}/similarity")
-    def run_similarity(name: str) -> dict:
+    def run_similarity(name: str) -> SimilarityOut:
         """Speaker similarity of the run's samples to its training voice (speaker.py)."""
         run_dir = found(training.run_dir, name)
         manifest = found(training.train_manifest, name)
         try:
-            return s.speaker.score_run(run_dir, manifest)
+            return SimilarityOut(**s.speaker.score_run(run_dir, manifest))
         except (OSError, ValueError, RuntimeError) as e:
             logger.warning("Similarity of %s failed: %s", name, e)
             raise HTTPException(503, f"Speaker similarity unavailable: {e}") from e
 
-    @api.get("/api/training/runs/{name}/samples/{file}")
+    @api.get("/api/training/runs/{name}/samples/{file}", response_class=FileResponse)
     def run_sample(name: str, file: str) -> FileResponse:
         return FileResponse(found(training.sample_file, name, file), media_type="audio/wav")
 

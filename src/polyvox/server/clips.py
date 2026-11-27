@@ -20,6 +20,7 @@ from .schemas import (
     ClipCheckIn,
     ClipDetailOut,
     ClipDropIn,
+    ClipDroppedOut,
     ClipPageOut,
     ClipRangeIn,
     ClipRowOut,
@@ -27,6 +28,7 @@ from .schemas import (
     ClipTrimIn,
     DatasetReportOut,
     HeardOut,
+    HeardTextOut,
     ReferenceClipOut,
     WordOut,
 )
@@ -104,7 +106,7 @@ def router(s: Studio) -> APIRouter:
         return dataset_clip(body.index, id=body.id)
 
     @api.post("/api/dataset-clip/hear")
-    def hear_clip_part(body: ClipRangeIn) -> dict:
+    def hear_clip_part(body: ClipRangeIn) -> HeardTextOut:
         """What ASR hears in [start, end) seconds of one clip, e.g. an edge sound
         the transcript lacks: {"text"}."""
         manifest = found(manifests.resolve, settings.data_dir, body.id)
@@ -114,14 +116,14 @@ def router(s: Studio) -> APIRouter:
         if len(part) < ASR_RATE // 10:
             raise HTTPException(422, "That part is too short to hear.")
         text = manifests.clip_detail(manifest, manifests.legacy_root(settings.data_dir), body.index).row.text
-        return {"text": s.asr.transcribe([part], language=language_of(text))[0].text}
+        return HeardTextOut(text=s.asr.transcribe([part], language=language_of(text))[0].text)
 
     @api.post("/api/dataset-clip/drop")
-    def drop_clip(body: ClipDropIn) -> dict:
+    def drop_clip(body: ClipDropIn) -> ClipDroppedOut:
         """Leave one clip out of training (``dropped``), or bring it back."""
         manifest = found(manifests.resolve, settings.data_dir, body.id)
         found(manifests.set_dropped, manifest, manifests.legacy_root(settings.data_dir), body.index, body.dropped)
-        return {"index": body.index, "dropped": body.dropped}
+        return ClipDroppedOut(index=body.index, dropped=body.dropped)
 
     @api.get("/api/dataset-report")
     def dataset_report(id: str | None = None, run: str | None = None) -> DatasetReportOut:
@@ -209,7 +211,7 @@ def router(s: Studio) -> APIRouter:
             picked = checked(references.pick, manifest, count, root, 0, left_out)
         return [ReferenceClipOut(index=c.index, text=c.text, seconds=round(c.seconds, 2)) for c in picked]
 
-    @api.get("/api/dataset-audio")
+    @api.get("/api/dataset-audio", response_class=FileResponse)
     def dataset_audio(index: int, id: str | None = None, run: str | None = None) -> FileResponse:
         """Audio of one clip, by its index in a dataset (never by path)."""
         path = review_manifest(id, run)

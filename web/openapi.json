@@ -1,0 +1,6962 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Polyvox Studio",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/status": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_api_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/engines": {
+      "get": {
+        "summary": "List Engines",
+        "description": "Each engine: capabilities, synthesis settings (params) and whether it can run here.",
+        "operationId": "list_engines_api_engines_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EngineOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Engines Api Engines Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/model/unload": {
+      "post": {
+        "summary": "Unload",
+        "operationId": "unload_api_model_unload_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models": {
+      "get": {
+        "summary": "List Models",
+        "operationId": "list_models_api_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models/source": {
+      "post": {
+        "summary": "Set Source",
+        "description": "The download source (Hugging Face or a mirror): for the Models tab's downloads and for\nmodels that download themselves when first used; remembered in the models folder.",
+        "operationId": "set_source_api_models_source_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models/download": {
+      "post": {
+        "summary": "Download Models",
+        "description": "Download models into the models folder, one after another (job phase:\nthe setting being downloaded; done / total in MB). A given ``endpoint`` becomes the\ndownload source (set_source).",
+        "operationId": "download_models_api_models_download_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "summary": "Job Status",
+        "operationId": "job_status_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel Job",
+        "operationId": "cancel_job_api_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tts": {
+      "post": {
+        "summary": "Tts",
+        "operationId": "tts_api_tts_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_tts_api_tts_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tts/edit": {
+      "post": {
+        "summary": "Edit",
+        "description": "The clip with the changed words spoken again (the rest kept as it is); headers\nX-Edit-Start / X-Edit-End: where the new audio is, in seconds.",
+        "operationId": "edit_api_tts_edit_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_edit_api_tts_edit_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tts/takes": {
+      "post": {
+        "summary": "Takes",
+        "description": "Where each take of the text would end (offsets into it; engines whose capabilities say\n``takes``, others: none), for the editor to show.",
+        "operationId": "takes_api_tts_takes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tts/progress": {
+      "get": {
+        "summary": "Tts Progress",
+        "description": "The running synthesis: phase (idle | loading | preparing | compiling |\ngenerating), step and expected steps (an estimate; the text decides when\nit stops), attempt (VoxCPM retries a run-away generation) and elapsed seconds. While a\nmodel it needs downloads first: phase downloading, model (its name), step / expected in MB.\nIn loading / compiling: phase_elapsed (seconds in it) and last_time (how long it took the\nlast time on this computer; None: not measured yet).",
+        "operationId": "tts_progress_api_tts_progress_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TtsProgressOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/asr": {
+      "post": {
+        "summary": "Transcribe",
+        "operationId": "transcribe_api_asr_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transcribe_api_asr_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loras": {
+      "get": {
+        "summary": "List Loras",
+        "operationId": "list_loras_api_loras_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LoraOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Loras Api Loras Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loras/export": {
+      "get": {
+        "summary": "Export Lora",
+        "operationId": "export_lora_api_loras_export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "base_model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Base Model"
+            }
+          },
+          {
+            "name": "half",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Half"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loras/import": {
+      "post": {
+        "summary": "Import Lora",
+        "operationId": "import_lora_api_loras_import_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_lora_api_loras_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceIdOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loras/import/{engine}": {
+      "post": {
+        "summary": "Import Voice",
+        "description": "A voice from files another tool made (Engine.import_voice: e.g. GPT-SoVITS webui\nweights, an RVC WebUI voice); ``body`` holds the engine's own fields.",
+        "operationId": "import_voice_api_loras_import__engine__post",
+        "parameters": [
+          {
+            "name": "engine",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RvcVoiceOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceIdOut"
+                    }
+                  ],
+                  "title": "Response Import Voice Api Loras Import  Engine  Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loras/reference": {
+      "get": {
+        "summary": "Voice Reference",
+        "description": "A voice's default reference clip (GPT-SoVITS, S2-Pro, Drama 3).",
+        "operationId": "voice_reference_api_loras_reference_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Voice Reference",
+        "description": "Change a voice's default reference clip: dataset clips joined as the engine keeps\nthem (capabilities.voice_reference_clips; GPT-SoVITS: one of 3-10 s).",
+        "operationId": "set_voice_reference_api_loras_reference_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_voice_reference_api_loras_reference_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoraOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loras/reference-voice": {
+      "post": {
+        "summary": "Create Reference Voice",
+        "description": "A saved voice for an engine whose voices are references only (capabilities.reference_voices).",
+        "operationId": "create_reference_voice_api_loras_reference_voice_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_reference_voice_api_loras_reference_voice_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceIdOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reference-search": {
+      "post": {
+        "summary": "Search References",
+        "description": "A job: a few sets of the dataset's clips each speak the same sentences (with\n``engine``), and the set whose takes sound most like the speaker is returned (the caller\nshows it and saves or uses those clips). Result: {\"engine\", \"chosen\", \"clips\": the kept\nset's [{index, text, seconds}], \"tried\": [...]}.",
+        "operationId": "search_references_api_reference_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceSearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets": {
+      "get": {
+        "summary": "List Datasets",
+        "operationId": "list_datasets_api_datasets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response List Datasets Api Datasets Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/steps": {
+      "get": {
+        "summary": "Step Status",
+        "description": "What each processing step still has to do on a dataset, and its last settings.",
+        "operationId": "step_status_api_datasets_steps_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/new": {
+      "post": {
+        "summary": "New Dataset",
+        "description": "An empty dataset to add sources to: {\"id\"}.",
+        "operationId": "new_dataset_api_datasets_new_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDatasetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetIdOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/deletion": {
+      "get": {
+        "summary": "Deletion Info",
+        "description": "For the confirmation: {\"folder\", \"clips\", \"bytes\", \"runs\" (trained on its\nclips: they can't be resumed or continued after), \"outside_recordings\"\n(not deleted), \"blocked\" (why it can't be deleted now: \"shared\", \"job\" or\n\"training\", else null)}.",
+        "operationId": "deletion_info_api_datasets_deletion_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/delete": {
+      "post": {
+        "summary": "Delete Dataset",
+        "description": "Delete a dataset's folder for good (clips, checks, record, caches).\nRecordings it only points at stay where they are.",
+        "operationId": "delete_dataset_api_datasets_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/add-source": {
+      "post": {
+        "summary": "Add Source",
+        "description": "Add a source's clips and recordings to a dataset (a job: copying\ntakes a while); with ``run_steps``, the steps with work left run after\n(with ``settings``, as run-remaining). The job's result is {\"clips\",\n\"recordings\"} added and {\"steps\": {step: its result}}.",
+        "operationId": "add_source_api_datasets_add_source_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/step": {
+      "post": {
+        "summary": "Dataset Step",
+        "description": "Run one processing step on what still needs it (a job).",
+        "operationId": "dataset_step_api_datasets_step_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/run-remaining": {
+      "post": {
+        "summary": "Run Remaining",
+        "description": "Run the steps with work left (slice, transcribe, check), in order,\neach with the settings given, else its last ones. The job's result is\n{step: its result}.",
+        "operationId": "run_remaining_api_datasets_run_remaining_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunStepsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/import/preview": {
+      "post": {
+        "summary": "Preview Import",
+        "operationId": "preview_import_api_datasets_import_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export-formats": {
+      "get": {
+        "summary": "Export Formats",
+        "operationId": "export_formats_api_export_formats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExportFormatOut"
+                  },
+                  "type": "array",
+                  "title": "Response Export Formats Api Export Formats Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/export-dir": {
+      "get": {
+        "summary": "Export Dir",
+        "description": "Where an export goes unless another folder is given.",
+        "operationId": "export_dir_api_datasets_export_dir_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDirOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/export": {
+      "post": {
+        "summary": "Export Dataset",
+        "description": "Write a dataset's training clips in another TTS tool's layout\n(exporter.py). The job's result is exporter.export_dataset's summary.",
+        "operationId": "export_dataset_api_datasets_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/drop-flagged": {
+      "post": {
+        "summary": "Drop Flagged",
+        "description": "Drop every clip whose check has ``flag`` (e.g. all sung clips).",
+        "operationId": "drop_flagged_api_datasets_drop_flagged_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DropFlaggedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DroppedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/trim-flagged": {
+      "post": {
+        "summary": "Trim Flagged",
+        "description": "Trim every clip with ``flag`` (edge_sound or long_silence) at its\nchecked edges, in place (originals kept in originals/). Clips also\nflagged mismatch / asr_more are left for review. Returns {\"trimmed\",\n\"skipped\" (format or location can't be rewritten), \"review\"}.",
+        "operationId": "trim_flagged_api_datasets_trim_flagged_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DropFlaggedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrimOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}": {
+      "get": {
+        "summary": "Inspect Dataset",
+        "operationId": "inspect_dataset_api_datasets__dataset_id__get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-clip/text": {
+      "post": {
+        "summary": "Set Clip Text",
+        "description": "Change one clip's transcript. When the dataset has checks, the clip is\nchecked again right away (with the dataset's aligner, compared with ASR\nif its last check was); otherwise its old check just goes stale.",
+        "operationId": "set_clip_text_api_dataset_clip_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipTextIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-clip/check": {
+      "post": {
+        "summary": "Check Clip",
+        "description": "Check one clip again now (alignment; with ``compare_asr``, also what ASR hears).",
+        "operationId": "check_clip_api_dataset_clip_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-clip/trim": {
+      "post": {
+        "summary": "Trim Clip",
+        "description": "Trim one clip in place (see trim-flagged): to [start, end) seconds when\ngiven, else at its checked edges.",
+        "operationId": "trim_clip_api_dataset_clip_trim_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipTrimIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-clip/hear": {
+      "post": {
+        "summary": "Hear Clip Part",
+        "description": "What ASR hears in [start, end) seconds of one clip, e.g. an edge sound\nthe transcript lacks: {\"text\"}.",
+        "operationId": "hear_clip_part_api_dataset_clip_hear_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipRangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeardTextOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-clip/drop": {
+      "post": {
+        "summary": "Drop Clip",
+        "description": "Leave one clip out of training (``dropped``), or bring it back.",
+        "operationId": "drop_clip_api_dataset_clip_drop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipDropIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDroppedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-report": {
+      "get": {
+        "summary": "Dataset Report",
+        "operationId": "dataset_report_api_dataset_report_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Id"
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-rows": {
+      "get": {
+        "summary": "Dataset Rows",
+        "description": "A page of a dataset's clips for review. ``flag``: a check flag, \"any\"\nflag, or \"dropped\" clips; ``order=worst`` puts the lowest scores first.",
+        "operationId": "dataset_rows_api_dataset_rows_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Id"
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "flag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flag"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "file",
+                "worst"
+              ],
+              "type": "string",
+              "default": "file",
+              "title": "Order"
+            }
+          },
+          {
+            "name": "keep",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keep"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-clip": {
+      "get": {
+        "summary": "Dataset Clip",
+        "description": "One clip with a finer waveform and, when checked, where each word is.",
+        "operationId": "dataset_clip_api_dataset_clip_get",
+        "parameters": [
+          {
+            "name": "index",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Id"
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-references": {
+      "get": {
+        "summary": "Dataset References",
+        "description": "The ``count`` best clips of a dataset to clone its voice from, leaving out the\n``exclude`` indices: e.g. others than those shown.",
+        "operationId": "dataset_references_api_dataset_references_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5,
+              "minimum": 1,
+              "default": 3,
+              "title": "Count"
+            }
+          },
+          {
+            "name": "exclude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exclude"
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "text",
+                "voice"
+              ],
+              "type": "string",
+              "default": "text",
+              "title": "By"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReferenceClipOut"
+                  },
+                  "title": "Response Dataset References Api Dataset References Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dataset-audio": {
+      "get": {
+        "summary": "Dataset Audio",
+        "description": "Audio of one clip, by its index in a dataset (never by path).",
+        "operationId": "dataset_audio_api_dataset_audio_get",
+        "parameters": [
+          {
+            "name": "index",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Id"
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/runs": {
+      "get": {
+        "summary": "List Runs",
+        "operationId": "list_runs_api_training_runs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Runs Api Training Runs Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Run",
+        "operationId": "start_run_api_training_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/plan": {
+      "post": {
+        "summary": "Plan Run",
+        "description": "A new run's size from the form's values and its training clips (Engine.plan): the\nsteps etc. that follow (not the ``overrides``), a summary, the model part of its name.",
+        "operationId": "plan_run_api_training_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/runs/{name}": {
+      "get": {
+        "summary": "Run Detail",
+        "description": "Polls while training: ``since``, only the metric points after that step;\n``log_from`` (the last answer's log_next), only the console lines from there.",
+        "operationId": "run_detail_api_training_runs__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "log_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Log From"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/runs/{name}/resume": {
+      "post": {
+        "summary": "Resume Run",
+        "operationId": "resume_run_api_training_runs__name__resume_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ResumeIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/stop": {
+      "post": {
+        "summary": "Stop Training",
+        "operationId": "stop_training_api_training_stop_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoppingOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/runs/{name}/similarity": {
+      "get": {
+        "summary": "Run Similarity",
+        "description": "Speaker similarity of the run's samples to its training voice (speaker.py).",
+        "operationId": "run_similarity_api_training_runs__name__similarity_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/runs/{name}/samples/{file}": {
+      "get": {
+        "summary": "Run Sample",
+        "operationId": "run_sample_api_training_runs__name__samples__file__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "File"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/convert/index": {
+      "post": {
+        "summary": "Rebuild Index",
+        "description": "A voice's index (its training features) built again from a dataset or RVC WebUI logs folder.",
+        "operationId": "rebuild_index_api_convert_index_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndexIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/convert": {
+      "post": {
+        "summary": "Convert",
+        "description": "Converts a recording in a job (steps: separate, de-reverb, split, convert, mix); its\nresult lists the files (GET /api/convert/<job>/<file>).",
+        "operationId": "convert_api_convert_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_convert_api_convert_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/convert/{job_id}/{name}": {
+      "get": {
+        "summary": "Result File",
+        "operationId": "result_file_api_convert__job_id___name__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddSourceIn": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "audio_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Dir"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "copy_audio": {
+            "type": "boolean",
+            "title": "Copy Audio",
+            "default": true
+          },
+          "run_steps": {
+            "type": "boolean",
+            "title": "Run Steps",
+            "default": false
+          },
+          "settings": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Settings",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id"
+        ],
+        "title": "AddSourceIn"
+      },
+      "Body_convert_api_convert_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio"
+          },
+          "voice": {
+            "type": "string",
+            "title": "Voice"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "separate": {
+            "type": "boolean",
+            "title": "Separate",
+            "default": true
+          },
+          "dereverb": {
+            "type": "boolean",
+            "title": "Dereverb",
+            "default": true
+          },
+          "split": {
+            "type": "boolean",
+            "title": "Split",
+            "default": false
+          },
+          "backing": {
+            "type": "string",
+            "title": "Backing",
+            "default": "keep"
+          },
+          "shift_instrumental": {
+            "type": "boolean",
+            "title": "Shift Instrumental",
+            "default": true
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio",
+          "voice"
+        ],
+        "title": "Body_convert_api_convert_post"
+      },
+      "Body_create_reference_voice_api_loras_reference_voice_post": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
+          },
+          "indices": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indices"
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Body_create_reference_voice_api_loras_reference_voice_post"
+      },
+      "Body_edit_api_tts_edit_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "new_text": {
+            "type": "string",
+            "title": "New Text"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio",
+          "text",
+          "new_text"
+        ],
+        "title": "Body_edit_api_tts_edit_post"
+      },
+      "Body_import_lora_api_loras_import_post": {
+        "properties": {
+          "package": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package"
+        ],
+        "title": "Body_import_lora_api_loras_import_post"
+      },
+      "Body_set_voice_reference_api_loras_reference_post": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
+          },
+          "indices": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indices"
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Body_set_voice_reference_api_loras_reference_post"
+      },
+      "Body_transcribe_api_asr_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_transcribe_api_asr_post"
+      },
+      "Body_tts_api_tts_post": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "control": {
+            "type": "string",
+            "title": "Control",
+            "default": ""
+          },
+          "lora_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora Id"
+          },
+          "prompt_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Text"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "reference_audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Audio"
+          },
+          "reference_clips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Clips"
+          },
+          "prompt_audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Audio"
+          },
+          "prompt_clips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Clips"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Body_tts_api_tts_post"
+      },
+      "Capabilities": {
+        "properties": {
+          "sample_rate": {
+            "type": "integer",
+            "title": "Sample Rate"
+          },
+          "training_rate": {
+            "type": "integer",
+            "title": "Training Rate"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "reference_audio": {
+            "type": "boolean",
+            "title": "Reference Audio"
+          },
+          "reference_transcript": {
+            "type": "boolean",
+            "title": "Reference Transcript"
+          },
+          "style": {
+            "type": "boolean",
+            "title": "Style"
+          },
+          "tags": {
+            "type": "boolean",
+            "title": "Tags"
+          },
+          "lora_hot_swap": {
+            "type": "boolean",
+            "title": "Lora Hot Swap"
+          },
+          "reference_required": {
+            "type": "boolean",
+            "title": "Reference Required",
+            "default": false
+          },
+          "voice_reference": {
+            "type": "boolean",
+            "title": "Voice Reference",
+            "default": false
+          },
+          "voice_reference_clips": {
+            "type": "integer",
+            "title": "Voice Reference Clips",
+            "default": 1
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lora",
+                  "voice"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          },
+          "reference_voices": {
+            "type": "boolean",
+            "title": "Reference Voices",
+            "default": false
+          },
+          "reference_search": {
+            "type": "boolean",
+            "title": "Reference Search",
+            "default": false
+          },
+          "training": {
+            "type": "boolean",
+            "title": "Training",
+            "default": true
+          },
+          "full_finetune": {
+            "type": "boolean",
+            "title": "Full Finetune",
+            "default": false
+          },
+          "reference_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceInput"
+            },
+            "type": "array",
+            "title": "Reference Inputs",
+            "default": []
+          },
+          "tag_groups": {
+            "items": {
+              "$ref": "#/components/schemas/TagGroup"
+            },
+            "type": "array",
+            "title": "Tag Groups",
+            "default": []
+          },
+          "free_tags": {
+            "type": "boolean",
+            "title": "Free Tags",
+            "default": false
+          },
+          "speech_edit": {
+            "type": "boolean",
+            "title": "Speech Edit",
+            "default": false
+          },
+          "conversion": {
+            "type": "boolean",
+            "title": "Conversion",
+            "default": false
+          },
+          "takes": {
+            "type": "boolean",
+            "title": "Takes",
+            "default": false
+          },
+          "voice_import": {
+            "type": "boolean",
+            "title": "Voice Import",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "sample_rate",
+          "training_rate",
+          "languages",
+          "reference_audio",
+          "reference_transcript",
+          "style",
+          "tags",
+          "lora_hot_swap",
+          "reference_required",
+          "voice_reference",
+          "voice_reference_clips",
+          "package",
+          "reference_voices",
+          "reference_search",
+          "training",
+          "full_finetune",
+          "reference_inputs",
+          "tag_groups",
+          "free_tags",
+          "speech_edit",
+          "conversion",
+          "takes",
+          "voice_import"
+        ],
+        "title": "Capabilities"
+      },
+      "CheckSummaryOut": {
+        "properties": {
+          "aligner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aligner"
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked"
+          },
+          "flagged": {
+            "type": "integer",
+            "title": "Flagged"
+          },
+          "flags": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Flags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "aligner",
+          "checked",
+          "flagged",
+          "flags"
+        ],
+        "title": "CheckSummaryOut",
+        "description": "Alignment checks over a whole dataset (checks.summarize)."
+      },
+      "ClipCheckIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "compare_asr": {
+            "type": "boolean",
+            "title": "Compare Asr",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index"
+        ],
+        "title": "ClipCheckIn"
+      },
+      "ClipDetailOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "asr": {
+            "type": "boolean",
+            "title": "Asr"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "speech": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speech"
+          },
+          "peaks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peaks"
+          },
+          "dropped": {
+            "type": "boolean",
+            "title": "Dropped"
+          },
+          "trim": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim"
+          },
+          "aligner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aligner"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/WordOut"
+            },
+            "type": "array",
+            "title": "Words"
+          },
+          "heard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sound_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Before"
+          },
+          "sound_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound After"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
+          },
+          "clipped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "file",
+          "text",
+          "seconds",
+          "asr",
+          "score",
+          "flags",
+          "speech",
+          "peaks",
+          "dropped",
+          "trim",
+          "aligner",
+          "words",
+          "heard",
+          "sound_before",
+          "sound_after",
+          "speaker",
+          "clipped"
+        ],
+        "title": "ClipDetailOut"
+      },
+      "ClipDropIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "dropped": {
+            "type": "boolean",
+            "title": "Dropped",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index"
+        ],
+        "title": "ClipDropIn"
+      },
+      "ClipDroppedOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "dropped": {
+            "type": "boolean",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "dropped"
+        ],
+        "title": "ClipDroppedOut"
+      },
+      "ClipPageOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ClipRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "rows",
+          "checks",
+          "dropped"
+        ],
+        "title": "ClipPageOut"
+      },
+      "ClipRangeIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start"
+          },
+          "end": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index",
+          "start",
+          "end"
+        ],
+        "title": "ClipRangeIn"
+      },
+      "ClipRowOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "asr": {
+            "type": "boolean",
+            "title": "Asr"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "speech": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speech"
+          },
+          "peaks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peaks"
+          },
+          "dropped": {
+            "type": "boolean",
+            "title": "Dropped"
+          },
+          "trim": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "file",
+          "text",
+          "seconds",
+          "asr",
+          "score",
+          "flags",
+          "speech",
+          "peaks",
+          "dropped",
+          "trim"
+        ],
+        "title": "ClipRowOut"
+      },
+      "ClipTextIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index",
+          "text"
+        ],
+        "title": "ClipTextIn"
+      },
+      "ClipTrimIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index"
+        ],
+        "title": "ClipTrimIn"
+      },
+      "ClipsLeft": {
+        "properties": {
+          "clips": {
+            "type": "integer",
+            "title": "Clips"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clips"
+        ],
+        "title": "ClipsLeft"
+      },
+      "DatasetIdOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DatasetIdOut"
+      },
+      "DatasetIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DatasetIn"
+      },
+      "DatasetReportOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "samples": {
+            "type": "integer",
+            "title": "Samples"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          },
+          "untranscribed": {
+            "type": "integer",
+            "title": "Untranscribed",
+            "default": 0
+          },
+          "short_clips": {
+            "type": "integer",
+            "title": "Short Clips",
+            "default": 0
+          },
+          "long_clips": {
+            "type": "integer",
+            "title": "Long Clips",
+            "default": 0
+          },
+          "valid": {
+            "type": "integer",
+            "title": "Valid"
+          },
+          "total_seconds": {
+            "type": "number",
+            "title": "Total Seconds"
+          },
+          "min_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seconds"
+          },
+          "median_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Seconds"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "sample_rates": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sample Rates"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "samples",
+          "dropped",
+          "untranscribed",
+          "short_clips",
+          "long_clips",
+          "valid",
+          "total_seconds",
+          "min_seconds",
+          "median_seconds",
+          "max_seconds",
+          "sample_rates",
+          "errors",
+          "warnings"
+        ],
+        "title": "DatasetReportOut"
+      },
+      "DeletedOut": {
+        "properties": {
+          "deleted": {
+            "type": "string",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "DeletedOut"
+      },
+      "DeletionOut": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "clips": {
+            "type": "integer",
+            "title": "Clips"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "runs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "outside_recordings": {
+            "type": "integer",
+            "title": "Outside Recordings"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shared",
+                  "job",
+                  "training"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "clips",
+          "bytes",
+          "runs",
+          "outside_recordings",
+          "blocked"
+        ],
+        "title": "DeletionOut",
+        "description": "What deleting a dataset removes and affects (for the confirmation)."
+      },
+      "DownloadIn": {
+        "properties": {
+          "settings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Settings"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint"
+          },
+          "ways": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "prebuilt",
+                "convert",
+                "convert_keep"
+              ]
+            },
+            "type": "object",
+            "title": "Ways",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings"
+        ],
+        "title": "DownloadIn"
+      },
+      "DownloadWayOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "prebuilt",
+              "convert",
+              "convert_keep"
+            ],
+            "title": "Id"
+          },
+          "size_mb": {
+            "type": "integer",
+            "title": "Size Mb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "size_mb"
+        ],
+        "title": "DownloadWayOut"
+      },
+      "DropFlaggedIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "flag": {
+            "type": "string",
+            "title": "Flag"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "flag"
+        ],
+        "title": "DropFlaggedIn"
+      },
+      "DroppedOut": {
+        "properties": {
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dropped"
+        ],
+        "title": "DroppedOut"
+      },
+      "EndpointOut": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint"
+        ],
+        "title": "EndpointOut"
+      },
+      "EngineOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          },
+          "training_unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Unavailable"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/Param"
+            },
+            "type": "array",
+            "title": "Params"
+          },
+          "train_form": {
+            "items": {
+              "$ref": "#/components/schemas/Param"
+            },
+            "type": "array",
+            "title": "Train Form"
+          },
+          "model_setting": {
+            "type": "string",
+            "title": "Model Setting"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "chart_losses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chart Losses"
+          },
+          "base_repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Repo"
+          },
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "unavailable",
+          "training_unavailable",
+          "capabilities",
+          "params",
+          "train_form",
+          "model_setting",
+          "model_id",
+          "chart_losses",
+          "base_repo",
+          "loaded"
+        ],
+        "title": "EngineOut",
+        "description": "A speech or conversion engine (engines/base.py Engine.public)."
+      },
+      "ExportDirOut": {
+        "properties": {
+          "dir": {
+            "type": "string",
+            "title": "Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dir"
+        ],
+        "title": "ExportDirOut"
+      },
+      "ExportFormatOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "min_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seconds"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "min_seconds",
+          "max_seconds"
+        ],
+        "title": "ExportFormatOut"
+      },
+      "ExportIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "out_dir": {
+            "type": "string",
+            "title": "Out Dir",
+            "default": ""
+          },
+          "min_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seconds"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "sample_rate": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 96000.0,
+                "minimum": 8000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Rate"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "format"
+        ],
+        "title": "ExportIn"
+      },
+      "GpuOut": {
+        "properties": {
+          "total_gb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Gb"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "asr_batch_seconds": {
+            "type": "number",
+            "title": "Asr Batch Seconds"
+          },
+          "align_batch_seconds": {
+            "type": "number",
+            "title": "Align Batch Seconds"
+          },
+          "separation_batch": {
+            "type": "integer",
+            "title": "Separation Batch"
+          },
+          "exclusive": {
+            "type": "boolean",
+            "title": "Exclusive"
+          },
+          "swap_prep_models": {
+            "type": "boolean",
+            "title": "Swap Prep Models"
+          },
+          "denoise_on_cpu": {
+            "type": "boolean",
+            "title": "Denoise On Cpu"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_gb",
+          "name",
+          "asr_batch_seconds",
+          "align_batch_seconds",
+          "separation_batch",
+          "exclusive",
+          "swap_prep_models",
+          "denoise_on_cpu",
+          "note"
+        ],
+        "title": "GpuOut",
+        "description": "The GPU's memory and the settings picked for it (vram.Profile)."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HeardOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "extra": {
+            "type": "integer",
+            "title": "Extra"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "diff": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "equal",
+                    "missing",
+                    "extra",
+                    "changed"
+                  ]
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array",
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": "array",
+            "title": "Diff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "extra",
+          "missing",
+          "changed",
+          "diff"
+        ],
+        "title": "HeardOut"
+      },
+      "HeardTextOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "HeardTextOut"
+      },
+      "ImportPreviewOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "found": {
+            "type": "integer",
+            "title": "Found"
+          },
+          "untranscribed": {
+            "type": "integer",
+            "title": "Untranscribed"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "unreadable": {
+            "type": "integer",
+            "title": "Unreadable"
+          },
+          "long_recordings": {
+            "type": "integer",
+            "title": "Long Recordings"
+          },
+          "total_seconds": {
+            "type": "number",
+            "title": "Total Seconds"
+          },
+          "median_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Seconds"
+          },
+          "sample_rates": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sample Rates"
+          },
+          "examples": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Examples"
+          },
+          "missing_examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Examples"
+          },
+          "suggested_name": {
+            "type": "string",
+            "title": "Suggested Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "rows",
+          "found",
+          "untranscribed",
+          "missing",
+          "duplicates",
+          "unreadable",
+          "long_recordings",
+          "total_seconds",
+          "median_seconds",
+          "sample_rates",
+          "examples",
+          "missing_examples",
+          "suggested_name"
+        ],
+        "title": "ImportPreviewOut"
+      },
+      "ImportSourceIn": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "audio_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "ImportSourceIn"
+      },
+      "IndexIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index_dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Dataset"
+          },
+          "index_logs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Logs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "IndexIn"
+      },
+      "IndexOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index_rows": {
+            "type": "integer",
+            "title": "Index Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index_rows"
+        ],
+        "title": "IndexOut"
+      },
+      "JobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "result": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Result"
+          },
+          "started": {
+            "type": "number",
+            "title": "Started"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "download": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelDownloadOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "phase",
+          "done",
+          "total",
+          "error",
+          "result",
+          "started",
+          "finished",
+          "seconds_left",
+          "rate",
+          "subject",
+          "label",
+          "download"
+        ],
+        "title": "JobOut"
+      },
+      "LoraOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "voice_path": {
+            "type": "string",
+            "title": "Voice Path"
+          },
+          "voice": {
+            "type": "string",
+            "title": "Voice"
+          },
+          "base_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Model"
+          },
+          "base_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Model Id"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha"
+          },
+          "layers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Layers",
+            "default": []
+          },
+          "reference_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Text"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engine",
+          "voice_path",
+          "voice",
+          "base_model",
+          "base_model_id",
+          "step",
+          "rank",
+          "alpha",
+          "layers",
+          "reference_text",
+          "version"
+        ],
+        "title": "LoraOut"
+      },
+      "ModelDownloadOut": {
+        "properties": {
+          "setting": {
+            "type": "string",
+            "title": "Setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "done": {
+            "type": "number",
+            "title": "Done"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "setting",
+          "name",
+          "done",
+          "total"
+        ],
+        "title": "ModelDownloadOut",
+        "description": "A model downloading because a feature needs it (sizes in MB)."
+      },
+      "ModelOut": {
+        "properties": {
+          "setting": {
+            "type": "string",
+            "title": "Setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "hub": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope"
+            ],
+            "title": "Hub"
+          },
+          "size_mb": {
+            "type": "integer",
+            "title": "Size Mb"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "downloaded",
+              "custom",
+              "missing"
+            ],
+            "title": "State"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "fallback": {
+            "type": "boolean",
+            "title": "Fallback"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "tts",
+              "conversion",
+              "dataset",
+              "cleanup"
+            ],
+            "title": "Group"
+          },
+          "ways": {
+            "items": {
+              "$ref": "#/components/schemas/DownloadWayOut"
+            },
+            "type": "array",
+            "title": "Ways",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "setting",
+          "name",
+          "purpose",
+          "repo",
+          "hub",
+          "size_mb",
+          "license",
+          "state",
+          "path",
+          "fallback",
+          "group",
+          "ways"
+        ],
+        "title": "ModelOut"
+      },
+      "ModelsOut": {
+        "properties": {
+          "models_dir": {
+            "type": "string",
+            "title": "Models Dir"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOut"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "models_dir",
+          "endpoint",
+          "models",
+          "job"
+        ],
+        "title": "ModelsOut"
+      },
+      "NewDatasetIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "NewDatasetIn"
+      },
+      "Param": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "float",
+              "int",
+              "bool",
+              "choice"
+            ],
+            "title": "Kind"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Default"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choices"
+          },
+          "base_only": {
+            "type": "boolean",
+            "title": "Base Only",
+            "default": false
+          },
+          "versions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Versions",
+            "default": []
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "run",
+              "option",
+              "plan"
+            ],
+            "title": "Scope",
+            "default": "run"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "main",
+              "advanced"
+            ],
+            "title": "Group",
+            "default": "main"
+          },
+          "shown_if": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown If"
+          },
+          "disabled_if": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled If"
+          },
+          "disabled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled"
+          },
+          "implies": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implies"
+          },
+          "labels": {
+            "items": {
+              "prefixItems": [
+                {
+                  "additionalProperties": {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Labels",
+            "default": []
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
+          "legacy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "default",
+          "min",
+          "max",
+          "step",
+          "choices",
+          "base_only",
+          "versions",
+          "scope",
+          "group",
+          "shown_if",
+          "disabled_if",
+          "disabled",
+          "implies",
+          "labels",
+          "hint",
+          "config",
+          "legacy"
+        ],
+        "title": "Param",
+        "description": "One setting an engine accepts (synthesis: Engine.params; a training run: Engine.train_form);\nthe UI draws its control from this. Labels and hints are message keys the UI translates (a\ntext it doesn't know is shown as it is)."
+      },
+      "PlanIn": {
+        "properties": {
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values"
+          },
+          "clips": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Clips"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Seconds",
+            "default": 0.0
+          },
+          "overrides": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Overrides",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "values",
+          "clips"
+        ],
+        "title": "PlanIn"
+      },
+      "PlanOut": {
+        "properties": {
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PlanSummary"
+          },
+          "name_tag": {
+            "type": "string",
+            "title": "Name Tag"
+          },
+          "samples": {
+            "$ref": "#/components/schemas/PlanSamples"
+          }
+        },
+        "type": "object",
+        "required": [
+          "values",
+          "summary",
+          "name_tag",
+          "samples"
+        ],
+        "title": "PlanOut"
+      },
+      "PlanSamples": {
+        "properties": {
+          "every": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "steps",
+              "epochs"
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "every",
+          "unit"
+        ],
+        "title": "PlanSamples"
+      },
+      "PlanSummary": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "epochs",
+              "stages",
+              "pieces"
+            ],
+            "title": "Kind"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "lora",
+              "full",
+              "v4_lora"
+            ],
+            "title": "Model"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha"
+          },
+          "per_step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Step"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
+          "accum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accum"
+          },
+          "epochs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epochs"
+          },
+          "save_interval": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Interval"
+          },
+          "warmup_steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmup Steps"
+          },
+          "sovits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sovits"
+          },
+          "gpt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpt"
+          },
+          "gpt_batch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpt Batch"
+          },
+          "pieces": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces"
+          },
+          "save_every": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Every"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "steps",
+          "model",
+          "rank",
+          "alpha",
+          "per_step",
+          "batch",
+          "accum",
+          "epochs",
+          "save_interval",
+          "warmup_steps",
+          "sovits",
+          "gpt",
+          "gpt_batch",
+          "pieces",
+          "save_every"
+        ],
+        "title": "PlanSummary",
+        "description": "What a run will do (Engine.plan); the fields after ``model`` belong to one ``kind``."
+      },
+      "ReferenceClipOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "text",
+          "seconds"
+        ],
+        "title": "ReferenceClipOut"
+      },
+      "ReferenceInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "prompt"
+            ],
+            "title": "Slot"
+          },
+          "transcript": {
+            "type": "string",
+            "enum": [
+              "none",
+              "optional",
+              "required"
+            ],
+            "title": "Transcript"
+          },
+          "several": {
+            "type": "boolean",
+            "title": "Several",
+            "default": false
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "versions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Versions",
+            "default": []
+          },
+          "same_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same As"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "slot",
+          "transcript",
+          "several",
+          "max_seconds",
+          "versions",
+          "same_as"
+        ],
+        "title": "ReferenceInput",
+        "description": "One audio input of an engine's cloning, as its model takes it; Synthesize\nshows each with the engine's own name for it."
+      },
+      "ReferenceSearchIn": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "engine"
+        ],
+        "title": "ReferenceSearchIn",
+        "description": "Choose reference clips among a few sets of a dataset's by what ``engine`` makes of them\n(capabilities.reference_search)."
+      },
+      "ResumeIn": {
+        "properties": {
+          "num_iters": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Num Iters"
+          }
+        },
+        "type": "object",
+        "title": "ResumeIn"
+      },
+      "RunDetail": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopping",
+              "complete",
+              "incomplete",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "saved_step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Step"
+          },
+          "num_iters": {
+            "type": "integer",
+            "title": "Num Iters"
+          },
+          "lora_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora Rank"
+          },
+          "lora_alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora Alpha"
+          },
+          "train_manifest": {
+            "type": "string",
+            "title": "Train Manifest"
+          },
+          "val_manifest": {
+            "type": "string",
+            "title": "Val Manifest"
+          },
+          "updated": {
+            "type": "number",
+            "title": "Updated"
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Params",
+            "default": {}
+          },
+          "train": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Train"
+          },
+          "val": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Val"
+          },
+          "seconds_per_step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Per Step"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "type": "array",
+            "title": "Samples"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "model_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Inputs",
+            "default": []
+          },
+          "sample_texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sample Texts"
+          },
+          "val_clips": {
+            "type": "integer",
+            "title": "Val Clips"
+          },
+          "log": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Log"
+          },
+          "log_next": {
+            "type": "integer",
+            "title": "Log Next",
+            "default": 0
+          },
+          "log_partial": {
+            "type": "boolean",
+            "title": "Log Partial",
+            "default": false
+          },
+          "log_appended": {
+            "type": "boolean",
+            "title": "Log Appended",
+            "default": false
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "engine",
+          "path",
+          "status",
+          "step",
+          "saved_step",
+          "num_iters",
+          "lora_rank",
+          "lora_alpha",
+          "train_manifest",
+          "val_manifest",
+          "updated",
+          "config",
+          "params",
+          "train",
+          "val",
+          "seconds_per_step",
+          "samples",
+          "references",
+          "model_inputs",
+          "sample_texts",
+          "val_clips",
+          "log",
+          "log_next",
+          "log_partial",
+          "log_appended",
+          "since"
+        ],
+        "title": "RunDetail"
+      },
+      "RunStepsIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "settings": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Settings",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "RunStepsIn"
+      },
+      "RunSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopping",
+              "complete",
+              "incomplete",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "saved_step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Step"
+          },
+          "num_iters": {
+            "type": "integer",
+            "title": "Num Iters"
+          },
+          "lora_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora Rank"
+          },
+          "lora_alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora Alpha"
+          },
+          "train_manifest": {
+            "type": "string",
+            "title": "Train Manifest"
+          },
+          "val_manifest": {
+            "type": "string",
+            "title": "Val Manifest"
+          },
+          "updated": {
+            "type": "number",
+            "title": "Updated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "engine",
+          "path",
+          "status",
+          "step",
+          "saved_step",
+          "num_iters",
+          "lora_rank",
+          "lora_alpha",
+          "train_manifest",
+          "val_manifest",
+          "updated"
+        ],
+        "title": "RunSummary"
+      },
+      "RvcVoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "index_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engine",
+          "index_rows"
+        ],
+        "title": "RvcVoiceOut"
+      },
+      "Sample": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "index",
+          "file"
+        ],
+        "title": "Sample"
+      },
+      "SimilarityOut": {
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Scores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "scores"
+        ],
+        "title": "SimilarityOut"
+      },
+      "SliceLeft": {
+        "properties": {
+          "recordings": {
+            "type": "integer",
+            "title": "Recordings"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recordings",
+          "seconds"
+        ],
+        "title": "SliceLeft"
+      },
+      "SourceIn": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint"
+        ],
+        "title": "SourceIn"
+      },
+      "SourcesStatus": {
+        "properties": {
+          "clips": {
+            "type": "integer",
+            "title": "Clips"
+          },
+          "recordings": {
+            "type": "integer",
+            "title": "Recordings"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clips",
+          "recordings",
+          "dropped"
+        ],
+        "title": "SourcesStatus"
+      },
+      "StatusOut": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "optimize": {
+            "type": "boolean",
+            "title": "Optimize"
+          },
+          "loaded_engines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Loaded Engines"
+          },
+          "torch": {
+            "type": "string",
+            "title": "Torch"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asr_loaded": {
+            "type": "boolean",
+            "title": "Asr Loaded"
+          },
+          "aligner_loaded": {
+            "type": "boolean",
+            "title": "Aligner Loaded"
+          },
+          "separation_loaded": {
+            "type": "boolean",
+            "title": "Separation Loaded"
+          },
+          "singing_loaded": {
+            "type": "boolean",
+            "title": "Singing Loaded"
+          },
+          "cleanup": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "separate",
+                "dereverb",
+                "denoise"
+              ]
+            },
+            "type": "array",
+            "title": "Cleanup"
+          },
+          "karaoke": {
+            "type": "boolean",
+            "title": "Karaoke"
+          },
+          "gpu": {
+            "$ref": "#/components/schemas/GpuOut"
+          },
+          "no_speech_model": {
+            "type": "boolean",
+            "title": "No Speech Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "optimize",
+          "loaded_engines",
+          "torch",
+          "version",
+          "update",
+          "asr_loaded",
+          "aligner_loaded",
+          "separation_loaded",
+          "singing_loaded",
+          "cleanup",
+          "karaoke",
+          "gpu",
+          "no_speech_model"
+        ],
+        "title": "StatusOut"
+      },
+      "StepIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "clean_up",
+              "slice",
+              "transcribe",
+              "check",
+              "tidy"
+            ],
+            "title": "Step"
+          },
+          "models": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "separate",
+                    "dereverb",
+                    "denoise"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models"
+          },
+          "min_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 30.0,
+                "minimum": 0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seconds"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 3.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "tidy_fillers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tidy Fillers"
+          },
+          "aligner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "qwen3",
+                  "ctc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aligner"
+          },
+          "compare_asr": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare Asr"
+          },
+          "detect_singing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detect Singing"
+          },
+          "everything": {
+            "type": "boolean",
+            "title": "Everything",
+            "default": false
+          },
+          "trim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim"
+          },
+          "normalize_lufs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": -10.0,
+                "minimum": -40.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalize Lufs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "step"
+        ],
+        "title": "StepIn",
+        "description": "One processing step on a dataset (prep/steps.py). Settings left out\ncome from the step's last run on this dataset (its record), else defaults."
+      },
+      "StepStatusOut": {
+        "properties": {
+          "sources": {
+            "$ref": "#/components/schemas/SourcesStatus"
+          },
+          "clean_up": {
+            "$ref": "#/components/schemas/ClipsLeft"
+          },
+          "slice": {
+            "$ref": "#/components/schemas/SliceLeft"
+          },
+          "transcribe": {
+            "$ref": "#/components/schemas/ClipsLeft"
+          },
+          "check": {
+            "$ref": "#/components/schemas/ClipsLeft"
+          },
+          "tidy": {
+            "$ref": "#/components/schemas/TidyLeft"
+          },
+          "settings": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Settings"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources",
+          "clean_up",
+          "slice",
+          "transcribe",
+          "check",
+          "tidy",
+          "settings",
+          "job"
+        ],
+        "title": "StepStatusOut",
+        "description": "Per step what still needs it (prep/steps.status), and its last settings."
+      },
+      "StoppingOut": {
+        "properties": {
+          "stopping": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopping"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stopping"
+        ],
+        "title": "StoppingOut"
+      },
+      "TagGroup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "tags"
+        ],
+        "title": "TagGroup",
+        "description": "Inline tags of one kind, as the engine's model knows them (inserted as written)."
+      },
+      "TakesIn": {
+        "properties": {
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 100000,
+            "title": "Text"
+          },
+          "cloning": {
+            "type": "boolean",
+            "title": "Cloning",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "text"
+        ],
+        "title": "TakesIn"
+      },
+      "TakesOut": {
+        "properties": {
+          "ends": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Ends"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ends"
+        ],
+        "title": "TakesOut"
+      },
+      "TidyLeft": {
+        "properties": {
+          "trimmable": {
+            "type": "integer",
+            "title": "Trimmable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trimmable"
+        ],
+        "title": "TidyLeft"
+      },
+      "TrainParams": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[^\\W_][\\w.-]{0,79}$",
+            "title": "Name"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "val_dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Val Dataset"
+          },
+          "val_holdout": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Val Holdout",
+            "default": 2
+          },
+          "num_iters": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Num Iters",
+            "default": 5000
+          },
+          "batch_size": {
+            "type": "integer",
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Batch Size",
+            "default": 1
+          },
+          "max_batch_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Max Batch Tokens",
+            "default": 8192
+          },
+          "grad_accum_steps": {
+            "type": "integer",
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Grad Accum Steps",
+            "default": 1
+          },
+          "learning_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Learning Rate",
+            "default": 0.0001
+          },
+          "optimizer": {
+            "type": "string",
+            "enum": [
+              "adamw",
+              "prodigy",
+              "prodigy_sf"
+            ],
+            "title": "Optimizer",
+            "default": "adamw"
+          },
+          "prodigy_steps": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prodigy Steps",
+            "default": 0
+          },
+          "weight_decay": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Weight Decay",
+            "default": 0.01
+          },
+          "warmup_steps": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Warmup Steps",
+            "default": 100
+          },
+          "max_grad_norm": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Max Grad Norm",
+            "default": 1.0
+          },
+          "log_interval": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Log Interval",
+            "default": 10
+          },
+          "valid_interval": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Valid Interval",
+            "default": 500
+          },
+          "save_interval": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Save Interval",
+            "default": 1000
+          },
+          "num_workers": {
+            "type": "integer",
+            "maximum": 16.0,
+            "minimum": 0.0,
+            "title": "Num Workers",
+            "default": 2
+          },
+          "lora_rank": {
+            "type": "integer",
+            "maximum": 512.0,
+            "minimum": 1.0,
+            "title": "Lora Rank",
+            "default": 32
+          },
+          "lora_alpha": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Lora Alpha",
+            "default": 32
+          },
+          "lora_dropout": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Lora Dropout",
+            "default": 0.0
+          },
+          "enable_lm": {
+            "type": "boolean",
+            "title": "Enable Lm",
+            "default": true
+          },
+          "enable_dit": {
+            "type": "boolean",
+            "title": "Enable Dit",
+            "default": true
+          },
+          "enable_proj": {
+            "type": "boolean",
+            "title": "Enable Proj",
+            "default": false
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "dataset"
+        ],
+        "title": "TrainParams"
+      },
+      "TranscriptOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "language"
+        ],
+        "title": "TranscriptOut"
+      },
+      "TrimOut": {
+        "properties": {
+          "trimmed": {
+            "type": "integer",
+            "title": "Trimmed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "review": {
+            "type": "integer",
+            "title": "Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trimmed",
+          "skipped",
+          "review"
+        ],
+        "title": "TrimOut"
+      },
+      "TtsProgressOut": {
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "downloading",
+              "loading",
+              "preparing",
+              "compiling",
+              "generating"
+            ],
+            "title": "Phase"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "step": {
+            "type": "number",
+            "title": "Step"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "elapsed": {
+            "type": "number",
+            "title": "Elapsed"
+          },
+          "phase_elapsed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase Elapsed"
+          },
+          "last_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "model",
+          "step",
+          "expected",
+          "attempt",
+          "elapsed",
+          "phase_elapsed",
+          "last_time"
+        ],
+        "title": "TtsProgressOut",
+        "description": "The running synthesis (each engine's Progress)."
+      },
+      "UpdateOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "url"
+        ],
+        "title": "UpdateOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VoiceIdOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engine"
+        ],
+        "title": "VoiceIdOut"
+      },
+      "WordOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "start": {
+            "type": "number",
+            "title": "Start"
+          },
+          "end": {
+            "type": "number",
+            "title": "End"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "weak": {
+            "type": "boolean",
+            "title": "Weak"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "start",
+          "end",
+          "confidence",
+          "weak"
+        ],
+        "title": "WordOut"
+      }
+    }
+  }
+}

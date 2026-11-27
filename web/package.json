@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "gen:api": "openapi-typescript openapi.json -o src/api.gen.ts && prettier --write src/api.gen.ts"
   },
   "dependencies": {
     "react": "^19.1.1",
@@ -23,6 +24,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.4.0",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.9",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.44.0",

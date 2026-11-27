@@ -22,7 +22,7 @@ from ..data import audio_io
 from ..jobs import Job
 from ..prep.karaoke import Karaoke
 from .context import Studio, save_upload
-from .schemas import JobOut
+from .schemas import IndexOut, JobOut
 
 SONG_RATE = 44_100  # separation runs at this rate; covers are written at it
 RESULTS = Path(tempfile.gettempdir()) / "polyvox-convert"  # one folder per job; older ones pruned
@@ -83,7 +83,7 @@ def router(s: Studio) -> APIRouter:
         return engine
 
     @api.post("/api/convert/index")
-    def rebuild_index(body: IndexIn) -> dict:
+    def rebuild_index(body: IndexIn) -> IndexOut:
         """A voice's index (its training features) built again from a dataset or RVC WebUI logs folder."""
         engine = rvc()
         if not body.index_dataset and not body.index_logs:
@@ -94,7 +94,7 @@ def router(s: Studio) -> APIRouter:
             raise HTTPException(404, str(e)) from e
         except (ValueError, OSError) as e:
             raise HTTPException(422, str(e)) from e
-        return {"id": body.id, "index_rows": rows}
+        return IndexOut(id=body.id, index_rows=rows)
 
     @api.post("/api/convert", status_code=202)
     def convert(
@@ -202,7 +202,7 @@ def router(s: Studio) -> APIRouter:
 
         return JobOut(**s.jobs.start("convert", f"Convert {title}", run, voice, "convert").public())
 
-    @api.get("/api/convert/{job_id}/{name}")
+    @api.get("/api/convert/{job_id}/{name}", response_class=FileResponse)
     def result_file(job_id: str, name: str) -> FileResponse:
         if name not in FILES or not re.fullmatch(r"[\w-]+", job_id):
             raise HTTPException(404, "No such file.")

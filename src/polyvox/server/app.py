@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -33,6 +34,8 @@ from .context import Studio, free_gpu_for_training
 from .guard import RequestGuard
 
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
+# The API's schema as the web UI's types are generated from (tools/openapi.py, npm run gen:api).
+OPENAPI_FILE = Path(__file__).resolve().parents[3] / "web" / "openapi.json"
 
 logger = logging.getLogger(__name__)
 
@@ -123,3 +126,8 @@ def create_app(
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
     return app
+
+
+def openapi_json(app: FastAPI) -> str:
+    """The app's OpenAPI schema as OPENAPI_FILE holds it."""
+    return json.dumps(app.openapi(), indent=2, ensure_ascii=False) + "\n"

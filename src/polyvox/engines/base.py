@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
+from pydantic import ConfigDict
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -20,7 +21,8 @@ if TYPE_CHECKING:
 
 
 # {another setting's name: the values it may have}: holds when each has one of them.
-Condition = dict[str, tuple]
+Value = int | float | bool | str  # a setting's value
+Condition = dict[str, tuple[Value, ...]]
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,9 @@ class Param:
     """One setting an engine accepts (synthesis: Engine.params; a training run: Engine.train_form);
     the UI draws its control from this. Labels and hints are message keys the UI translates (a
     text it doesn't know is shown as it is)."""
+
+    # In /api/engines: every field is sent (defaults count as required in the API schema).
+    __pydantic_config__ = ConfigDict(json_schema_serialization_defaults_required=True)
 
     name: str
     kind: Literal["float", "int", "bool", "choice"]
@@ -46,7 +51,7 @@ class Param:
     shown_if: Condition | None = None  # hidden unless this holds
     disabled_if: Condition | None = None  # fixed at its value while this holds
     disabled: str | None = None  # can't be changed here (on this GPU): why, as a message key
-    implies: dict[str, dict] | None = None  # {its value: {setting: value}}: set when it takes that value
+    implies: dict[str, dict[str, Value]] | None = None  # {its value: {setting: value}}: set when it takes that value
     labels: tuple[tuple[Condition, str], ...] = ()  # (condition, label key): the first that holds names it
     hint: str | None = None  # message key of a note shown with it
     config: str | None = None  # its key in a run's train_config.yaml ("lora.r"); None = its name
@@ -77,6 +82,9 @@ class ReferenceInput:
     """One audio input of an engine's cloning, as its model takes it; Synthesize
     shows each with the engine's own name for it."""
 
+    # In /api/engines: every field is sent (defaults count as required in the API schema).
+    __pydantic_config__ = ConfigDict(json_schema_serialization_defaults_required=True)
+
     name: str  # e.g. "prompt", "timbre" (the UI's label for engine.name)
     # The request fields it fills: "reference" = reference_wav (+ extra_references),
     # "prompt" = prompt_wav + prompt_text. /api/tts takes <slot>_audio / <slot>_clips.
@@ -92,12 +100,18 @@ class ReferenceInput:
 class TagGroup:
     """Inline tags of one kind, as the engine's model knows them (inserted as written)."""
 
+    # In /api/engines: every field is sent (defaults count as required in the API schema).
+    __pydantic_config__ = ConfigDict(json_schema_serialization_defaults_required=True)
+
     name: str  # sounds | reactions | emotion | delivery | pacing (the UI's label)
     tags: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class Capabilities:
+    # In /api/engines: every field is sent (defaults count as required in the API schema).
+    __pydantic_config__ = ConfigDict(json_schema_serialization_defaults_required=True)
+
     sample_rate: int  # of the audio it outputs
     training_rate: int  # training audio is heard at this rate
     languages: tuple[str, ...]

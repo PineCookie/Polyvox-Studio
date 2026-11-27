@@ -20,7 +20,7 @@ from ..prep.aligner import AlignService
 from ..prep.asr import load_audio
 from .context import Studio, checked, found, same_gpu, save_upload
 from .phase_times import ONE_OFF, PhaseTimes
-from .schemas import ReferenceClipsIn, TakesIn
+from .schemas import ReferenceClipsIn, TakesIn, TakesOut, TranscriptOut, TtsProgressOut
 
 
 def temporary_wav() -> Path:
@@ -41,7 +41,7 @@ def router(s: Studio) -> APIRouter:
         manifest = found(manifests.resolve, s.settings.data_dir, chosen.dataset)
         return checked(references.clips, manifest, chosen.indices, manifests.legacy_root(s.settings.data_dir))
 
-    @api.post("/api/tts", responses={200: {"content": {"audio/wav": {}}}})
+    @api.post("/api/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
     def tts(
         text: Annotated[str, Form()],
         engine: Annotated[str | None, Form()] = None,  # none: engines.default()
@@ -160,7 +160,7 @@ def router(s: Studio) -> APIRouter:
 
     cpu_align: list[AlignService] = []  # for edits whose engine holds the aligner's GPU
 
-    @api.post("/api/tts/edit", responses={200: {"content": {"audio/wav": {}}}})
+    @api.post("/api/tts/edit", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
     def edit(
         audio: Annotated[UploadFile, File()],
         text: Annotated[str, Form()],  # what the clip says
@@ -214,16 +214,16 @@ def router(s: Studio) -> APIRouter:
         return Response(buf.getvalue(), media_type="audio/wav", headers=headers)
 
     @api.post("/api/tts/takes")
-    def takes(body: TakesIn) -> dict:
+    def takes(body: TakesIn) -> TakesOut:
         """Where each take of the text would end (offsets into it; engines whose capabilities say
         ``takes``, others: none), for the editor to show."""
         engine = s.registry.get(body.engine)
         if engine is None:
             raise HTTPException(404, f"Unknown engine '{body.engine}'.")
-        return {"ends": engine.takes(body.text, body.cloning)}
+        return TakesOut(ends=engine.takes(body.text, body.cloning))
 
     @api.get("/api/tts/progress")
-    def tts_progress() -> dict:
+    def tts_progress() -> TtsProgressOut:
         """The running synthesis: phase (idle | loading | preparing | compiling |
         generating), step and expected steps (an estimate; the text decides when
         it stops), attempt (VoxCPM retries a run-away generation) and elapsed seconds. While a
@@ -231,8 +231,8 @@ def router(s: Studio) -> APIRouter:
         In loading / compiling: phase_elapsed (seconds in it) and last_time (how long it took the
         last time on this computer; None: not measured yet)."""
         if (fetching := models.active_download()) is not None:
-            return {"phase": "downloading", "model": fetching["name"], "step": fetching["done"],
-                    "expected": fetching["total"], "attempt": 1, "elapsed": 0.0}  # fmt: skip
+            return TtsProgressOut(phase="downloading", model=fetching["name"], step=fetching["done"],
+                                  expected=fetching["total"], attempt=1, elapsed=0.0)  # fmt: skip
         progresses = [(e.id, e.progress()) for e in s.registry.values()]
         engine_id, progress = next((p for p in progresses if p[1]["phase"] != "idle"), progresses[0])
         if progress["phase"] in ONE_OFF:
@@ -242,14 +242,14 @@ def router(s: Studio) -> APIRouter:
                 "phase_elapsed": round(now[1], 1) if now and now[0] == progress["phase"] else None,
                 "last_time": phase_times.last(engine_id, progress["phase"]),
             }
-        return progress
+        return TtsProgressOut(**progress)
 
     @api.post("/api/asr")
     def transcribe(
         audio: Annotated[UploadFile, File()],
         language: Annotated[str | None, Form()] = None,
         prompt: Annotated[str | None, Form()] = None,
-    ) -> dict:
+    ) -> TranscriptOut:
         if not s.gpu_free():
             raise HTTPException(
                 409, f"Run '{s.training.active_run}' is training on the GPU that ASR uses. Wait for it to finish."
@@ -262,6 +262,6 @@ def router(s: Studio) -> APIRouter:
             raise HTTPException(422, str(e)) from e
         finally:
             path.unlink(missing_ok=True)
-        return {"text": result.text, "language": result.language}
+        return TranscriptOut(text=result.text, language=result.language)
 
     return api

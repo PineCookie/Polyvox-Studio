@@ -19,9 +19,15 @@ from ..prep.steps import DEFAULTS as STEP_DEFAULTS
 from .context import Studio, checked, found, logged_timings
 from .schemas import (
     AddSourceIn,
+    DatasetIdOut,
     DatasetIn,
     DatasetReportOut,
+    DeletedOut,
+    DeletionOut,
     DropFlaggedIn,
+    DroppedOut,
+    ExportDirOut,
+    ExportFormatOut,
     ExportIn,
     ImportPreviewOut,
     ImportSourceIn,
@@ -30,6 +36,7 @@ from .schemas import (
     RunStepsIn,
     StepIn,
     StepStatusOut,
+    TrimOut,
 )
 
 logger = logging.getLogger(__name__)
@@ -129,7 +136,7 @@ def router(s: Studio) -> APIRouter:
         return StepStatusOut(**steps.status(manifest.parent), job=job.public() if job else None)
 
     @api.post("/api/datasets/new")
-    def new_dataset(body: NewDatasetIn) -> dict:
+    def new_dataset(body: NewDatasetIn) -> DatasetIdOut:
         """An empty dataset to add sources to: {"id"}."""
         try:
             folder = steps.create(settings.data_dir, body.name)
@@ -137,7 +144,7 @@ def router(s: Studio) -> APIRouter:
             raise HTTPException(409, str(e)) from e
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
-        return {"id": f"{folder.name}/{steps.MANIFEST}"}
+        return DatasetIdOut(id=f"{folder.name}/{steps.MANIFEST}")
 
     def deletion(dataset_id: str) -> dict:
         """What deleting a dataset removes and affects, and why it can't now (``blocked``)."""
@@ -165,15 +172,15 @@ def router(s: Studio) -> APIRouter:
         }
 
     @api.get("/api/datasets/deletion")
-    def deletion_info(id: str) -> dict:
+    def deletion_info(id: str) -> DeletionOut:
         """For the confirmation: {"folder", "clips", "bytes", "runs" (trained on its
         clips: they can't be resumed or continued after), "outside_recordings"
         (not deleted), "blocked" (why it can't be deleted now: "shared", "job" or
         "training", else null)}."""
-        return deletion(id)
+        return DeletionOut(**deletion(id))
 
     @api.post("/api/datasets/delete")
-    def delete_dataset(body: DatasetIn) -> dict:
+    def delete_dataset(body: DatasetIn) -> DeletedOut:
         """Delete a dataset's folder for good (clips, checks, record, caches).
         Recordings it only points at stay where they are."""
         info = deletion(body.id)
@@ -182,7 +189,7 @@ def router(s: Studio) -> APIRouter:
         folder = found(manifests.resolve, settings.data_dir, body.id).parent
         shutil.rmtree(folder)
         logger.info("Deleted dataset %s (%d clips, %d bytes)", body.id, info["clips"], info["bytes"])
-        return {"deleted": body.id}
+        return DeletedOut(deleted=body.id)
 
     @api.post("/api/datasets/add-source", status_code=202)
     def add_source(body: AddSourceIn) -> JobOut:
@@ -270,14 +277,14 @@ def router(s: Studio) -> APIRouter:
         return ImportPreviewOut(**dataclasses.asdict(preview))
 
     @api.get("/api/export-formats")
-    def export_formats() -> list[dict]:
-        return [dict(f.__dict__) for f in exporter.FORMATS]
+    def export_formats() -> list[ExportFormatOut]:
+        return [ExportFormatOut(**dataclasses.asdict(f)) for f in exporter.FORMATS]
 
     @api.get("/api/datasets/export-dir")
-    def export_dir(id: str, format: str) -> dict:
+    def export_dir(id: str, format: str) -> ExportDirOut:
         """Where an export goes unless another folder is given."""
         found(manifests.resolve, settings.data_dir, id)
-        return {"dir": str(exporter.default_dir(settings.data_dir, id, format))}
+        return ExportDirOut(dir=str(exporter.default_dir(settings.data_dir, id, format)))
 
     @api.post("/api/datasets/export", status_code=202)
     def export_dataset(body: ExportIn) -> JobOut:
@@ -317,15 +324,15 @@ def router(s: Studio) -> APIRouter:
         return JobOut(**jobs.start("export", f"Export {body.id}", run).public())
 
     @api.post("/api/datasets/drop-flagged")
-    def drop_flagged(body: DropFlaggedIn) -> dict:
+    def drop_flagged(body: DropFlaggedIn) -> DroppedOut:
         """Drop every clip whose check has ``flag`` (e.g. all sung clips)."""
         manifest = found(manifests.resolve, settings.data_dir, body.id)
         if body.flag not in checks.FLAGS:
             raise HTTPException(422, f"Unknown flag '{body.flag}'.")
-        return {"dropped": manifests.drop_flagged(manifest, manifests.legacy_root(settings.data_dir), body.flag)}
+        return DroppedOut(dropped=manifests.drop_flagged(manifest, manifests.legacy_root(settings.data_dir), body.flag))
 
     @api.post("/api/datasets/trim-flagged")
-    def trim_flagged(body: DropFlaggedIn) -> dict:
+    def trim_flagged(body: DropFlaggedIn) -> TrimOut:
         """Trim every clip with ``flag`` (edge_sound or long_silence) at its
         checked edges, in place (originals kept in originals/). Clips also
         flagged mismatch / asr_more are left for review. Returns {"trimmed",
@@ -334,7 +341,7 @@ def router(s: Studio) -> APIRouter:
         if body.flag not in ("edge_sound", "long_silence"):
             raise HTTPException(422, "Only clips flagged for edge sound or long silence can be trimmed.")
         s.refuse_if_busy(gpu=False)
-        return checks.trim_flagged(manifest, manifests.legacy_root(settings.data_dir), body.flag)
+        return TrimOut(**checks.trim_flagged(manifest, manifests.legacy_root(settings.data_dir), body.flag))
 
     # Last: the path parameter would also match the routes above.
     @api.get("/api/datasets/{dataset_id:path}")

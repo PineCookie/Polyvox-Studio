@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from .. import models
 from ..jobs import Job
 from .context import Studio, checked, found
-from .schemas import DownloadIn, JobOut, ModelOut, ModelsOut, SourceIn
+from .schemas import DownloadIn, EndpointOut, EngineOut, JobOut, ModelOut, ModelsOut, SourceIn, StatusOut
 
 
 def router(s: Studio) -> APIRouter:
@@ -15,18 +15,18 @@ def router(s: Studio) -> APIRouter:
     settings, jobs = s.settings, s.jobs
 
     @api.get("/api/status")
-    def status() -> dict:
-        return s.status()
+    def status() -> StatusOut:
+        return StatusOut(**s.status())
 
     @api.get("/api/engines")
-    def list_engines() -> list[dict]:
+    def list_engines() -> list[EngineOut]:
         """Each engine: capabilities, synthesis settings (params) and whether it can run here."""
-        return [e.public(s.profile) for e in s.registry.values()]
+        return [EngineOut(**e.public(s.profile)) for e in s.registry.values()]
 
     @api.post("/api/model/unload")
-    def unload() -> dict:
+    def unload() -> StatusOut:
         s.unload_all()
-        return s.status()
+        return StatusOut(**s.status())
 
     @api.get("/api/models")
     def list_models() -> ModelsOut:
@@ -62,10 +62,10 @@ def router(s: Studio) -> APIRouter:
         )
 
     @api.post("/api/models/source")
-    def set_source(body: SourceIn) -> dict:
+    def set_source(body: SourceIn) -> EndpointOut:
         """The download source (Hugging Face or a mirror): for the Models tab's downloads and for
         models that download themselves when first used; remembered in the models folder."""
-        return {"endpoint": checked(models.save_endpoint, settings.models_dir, body.endpoint)}
+        return EndpointOut(endpoint=checked(models.save_endpoint, settings.models_dir, body.endpoint))
 
     @api.post("/api/models/download", status_code=202)
     def download_models(body: DownloadIn) -> JobOut:

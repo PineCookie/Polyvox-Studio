@@ -19,7 +19,7 @@ from ..engines.common import reference
 from ..engines.gpt_sovits import voices
 from ..jobs import Job
 from .context import Studio, checked, found, save_upload
-from .schemas import MAX_REFERENCE_CLIPS, JobOut, LoraOut, ReferenceSearchIn
+from .schemas import MAX_REFERENCE_CLIPS, JobOut, LoraOut, ReferenceSearchIn, RvcVoiceOut, VoiceIdOut
 
 
 def keeps_reference(engine: str) -> bool:
@@ -63,7 +63,7 @@ def router(s: Studio) -> APIRouter:
             for c in lora_library.scan(settings.lora_dir)
         ]
 
-    @api.get("/api/loras/export", responses={200: {"content": {"application/zip": {}}}})
+    @api.get("/api/loras/export", response_class=FileResponse, responses={200: {"content": {"application/zip": {}}}})
     def export_lora(id: str, name: str, base_model: str = "", half: bool = True) -> FileResponse:
         ckpt = found(lora_library.resolve, settings.lora_dir, id)
         path = checked(sharing.export_package, ckpt, name, base_model, half)
@@ -72,11 +72,11 @@ def router(s: Studio) -> APIRouter:
         )
 
     @api.post("/api/loras/import")
-    def import_lora(package: Annotated[UploadFile, File()]) -> dict:
+    def import_lora(package: Annotated[UploadFile, File()]) -> VoiceIdOut:
         path = save_upload(package)
         try:
             id, engine = sharing.import_package(settings.lora_dir, path, package.filename or "lora.zip")
-            return {"id": id, "engine": engine}
+            return VoiceIdOut(id=id, engine=engine)
         except FileExistsError as e:
             raise HTTPException(409, str(e)) from e
         except (ValueError, OSError) as e:
@@ -95,22 +95,23 @@ def router(s: Studio) -> APIRouter:
         return checked(voices.pick_reference, manifest, manifests.legacy_root(settings.data_dir))
 
     @api.post("/api/loras/import/{engine}")
-    def import_voice(engine: str, body: dict) -> dict:
+    def import_voice(engine: str, body: dict) -> RvcVoiceOut | VoiceIdOut:
         """A voice from files another tool made (Engine.import_voice: e.g. GPT-SoVITS webui
         weights, an RVC WebUI voice); ``body`` holds the engine's own fields."""
         tts = s.registry.get(engine)
         if tts is None:
             raise HTTPException(404, f"Unknown engine '{engine}'.")
         try:
-            return tts.import_voice(body, lambda: s.make_room_for_tts(tts))
+            made = tts.import_voice(body, lambda: s.make_room_for_tts(tts))
         except KeyError as e:
             raise HTTPException(404, str(e.args[0])) from e
         except FileExistsError as e:
             raise HTTPException(409, str(e)) from e
         except (ValueError, OSError) as e:
             raise HTTPException(422, str(e)) from e
+        return RvcVoiceOut(**made) if "index_rows" in made else VoiceIdOut(**made)
 
-    @api.get("/api/loras/reference")
+    @api.get("/api/loras/reference", response_class=FileResponse)
     def voice_reference(id: str) -> FileResponse:
         """A voice's default reference clip (GPT-SoVITS, S2-Pro, Drama 3)."""
         ref = reference.read_reference(voice_ckpt(id).path)
@@ -183,7 +184,7 @@ def router(s: Studio) -> APIRouter:
         indices: Annotated[str | None, Form()] = None,
         audio: Annotated[UploadFile | None, File()] = None,
         text: Annotated[str, Form()] = "",
-    ) -> dict:
+    ) -> VoiceIdOut:
         """A saved voice for an engine whose voices are references only (capabilities.reference_voices)."""
         cls = engines.with_capability("reference_voices", engine)
         if cls is None:
@@ -212,7 +213,7 @@ def router(s: Studio) -> APIRouter:
         finally:
             if path is not None:
                 path.unlink(missing_ok=True)
-        return {"id": f"{cls.id}/{name.strip()}", "engine": cls.id}
+        return VoiceIdOut(id=f"{cls.id}/{name.strip()}", engine=cls.id)
 
     @api.post("/api/reference-search")
     def search_references(body: ReferenceSearchIn) -> JobOut:

@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import engines, lora_library
 from .config import Settings
@@ -108,12 +108,14 @@ class TrainParams(BaseModel):
 
 
 class RunSummary(BaseModel):
+    # Answers always hold every field (the web UI's generated types: defaults count as required).
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
     name: str
     engine: str
     # The run's folder from the LoRA folder ("<engine>/<name>"): its checkpoints' ids start with it.
     path: str
     # running | stopping | complete | incomplete | failed
-    status: str
+    status: Literal["running", "stopping", "complete", "incomplete", "failed"]
     # Latest logged step while running, else the last saved step.
     step: int | None
     saved_step: int | None
@@ -126,6 +128,8 @@ class RunSummary(BaseModel):
 
 
 class Sample(BaseModel):
+    # Answers always hold every field (the web UI's generated types: defaults count as required).
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
     step: int
     index: int
     file: str
@@ -133,9 +137,11 @@ class Sample(BaseModel):
 
 class RunDetail(RunSummary):
     config: dict
-    params: dict = {}  # the training form's values it was started with (Engine.values_from_config)
-    train: list[dict]  # {"step", "loss/diff", "loss/stop", "lr", "epoch", "grad_norm", "interval"?}
-    val: list[dict]  # {"step", "loss/total", "loss/diff", "loss/stop"}
+    params: dict[
+        str, int | float | bool | str
+    ] = {}  # the training form's values it was started with (Engine.values_from_config)
+    train: list[dict[str, int | float]]  # {"step", "loss/diff", "loss/stop", "lr", "epoch", "grad_norm", "interval"?}
+    val: list[dict[str, int | float]]  # {"step", "loss/total", "loss/diff", "loss/stop"}
     seconds_per_step: float | None
     samples: list[Sample]
     references: list[str]

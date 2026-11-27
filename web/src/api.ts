@@ -1,20 +1,12 @@
 // Typed client for the Polyvox Studio API (src/polyvox/server/).
+// Response types come from the server's schema (api.gen.ts: `npm run gen:api` after
+// `uv run python tools/openapi.py`); only narrower types the server keeps as strings are added here.
+import type { components } from './api.gen'
 
-export interface Lora {
-  id: string // its path in the LoRA folder, e.g. "gpt_sovits/speaker_a/checkpoints/step_0000100"
-  engine: string // the engine it was trained for (Engine.id)
-  voice_path: string // the run / voice folder it belongs to, e.g. "gpt_sovits/speaker_a"
-  voice: string // that folder's name
-  base_model: string | null
-  // Hugging Face id guessed from base_model (the export default).
-  base_model_id: string | null
-  step: number | null
-  rank: number | null
-  alpha: number | null
-  layers: string[] // the parts of the model its LoRA adapts (Engine.lora_layers): 'lm', 'dit', ...
-  reference_text: string | null // its default reference clip's transcript (GPT-SoVITS, S2-Pro voices); null: none
-  version: string | null // model version, when recorded (e.g. v2ProPlus)
-}
+type Schemas = components['schemas']
+
+// A trained voice / checkpoint in the LoRA folder (its id: its path there).
+export type Lora = Schemas['LoraOut']
 
 // A TTS model family (src/polyvox/engines/base.py).
 export type FormValue = number | boolean | string
@@ -22,107 +14,26 @@ export type FormValues = Record<string, FormValue>
 // {another setting: the values it may have}: holds when each has one of them.
 export type Condition = Record<string, FormValue[]>
 
-export interface EngineParam {
-  name: string
-  kind: 'float' | 'int' | 'bool' | 'choice'
-  default: FormValue
-  min: number | null
-  max: number | null
-  step: number | null
-  choices: (string | number)[] | null // kind 'choice': the allowed values
-  base_only: boolean // only used with the base model (no voice chosen)
-  versions: string[] // only used by these model versions (the voice's, or base_version); empty: all
-  // Training forms (Engine.train_form) only:
-  scope: 'run' | 'option' | 'plan' // a TrainParams field / the engine's own setting / only sizes the run
-  group: 'main' | 'advanced'
-  shown_if: Condition | null
-  disabled_if: Condition | null // fixed at its value while this holds
-  disabled: string | null // can't be changed here: why (a message key)
-  implies: Record<string, FormValues> | null // {its value: settings it sets} when it takes that value
-  labels: [Condition, string][] // the first that holds names it (a label key)
-  hint: string | null // message key of a note shown with it
-}
+// One setting an engine takes (engines/base.py Param): synthesis or a new run's.
+export type EngineParam = Schemas['Param']
 
 export type ReferenceSlot = 'reference' | 'prompt'
 
 /** One audio input of an engine's cloning (engines/base.py ReferenceInput). */
-export interface ReferenceInput {
-  name: string // the engine's own name for it (labels: t.referenceInputs['<engine>.<name>'])
-  slot: ReferenceSlot // the /api/tts fields it fills: <slot>_audio / <slot>_clips (+ prompt_text)
-  transcript: 'none' | 'optional' | 'required'
-  several: boolean // takes several clips as they are
-  max_seconds: number | null // one short clip (never several joined)
-  versions: string[] // model versions that have it; empty: all
-  same_as: string | null // may reuse this other input's audio
-}
+/** One audio input of an engine's cloning (engines/base.py ReferenceInput). */
+export type ReferenceInput = Schemas['ReferenceInput']
 
-export interface TagGroup {
-  name: string // sounds | reactions | emotion | delivery | pacing (labels: t.tagGroups)
-  tags: string[] // inserted as written, e.g. "[laughing]"
-}
+export type TagGroup = Schemas['TagGroup']
 
-export interface Engine {
-  id: string
-  name: string
-  unavailable: string | null // why it can't run here
-  training_unavailable?: string | null // why it can't train here (engines that train)
-  capabilities: {
-    sample_rate: number
-    training_rate: number
-    languages: string[]
-    reference_audio: boolean
-    reference_transcript: boolean
-    style: boolean
-    tags: boolean
-    lora_hot_swap: boolean
-    reference_required: boolean // always clones a clip: the request's or the voice's own
-    voice_reference: boolean // trained voices keep a default reference clip (used when none is given)
-    voice_reference_clips: number // how many of a dataset's best clips that reference joins
-    package: 'lora' | 'voice' | null // what an export holds: LoRA weights (base model, precision) or whole models
-    reference_voices: boolean // its voices are saved references only, made in the Voices panel
-    reference_search: boolean // a dataset reference can be chosen by comparing a few sets (searchReferences)
-    training: boolean // New run offers it
-    full_finetune: boolean // trains every weight: no LoRA rank or optimizer choice
-    reference_inputs: ReferenceInput[] // the audio inputs its cloning takes
-    tag_groups: TagGroup[] // inline tags its model knows (with capabilities.tags)
-    free_tags: boolean // any [description] works too
-    speech_edit: boolean // edits recorded speech: changed words spoken again, the rest kept
-    conversion: boolean // converts recordings (speech or singing) into a voice: the Convert tab, not Synthesize
-    takes: boolean // a long text is spoken as separate takes (getTakes says where); a blank line starts one
-    voice_import: boolean // imports voices another tool made (importDialogs.ts, importVoice)
-  }
-  params: EngineParam[] // synthesis settings
-  train_form: EngineParam[] // New run's fields, with the defaults that fit this GPU (engines that train)
-  model_setting: string // its base model in the Models list
-  model_id: string | null // the Hugging Face id of the model it runs (a LoRA trained on another can't load)
-  chart_losses: string[] // the losses a run's charts show first
-  base_repo: string | null // that model's Hugging Face repo
-  loaded: boolean
-}
+// A speech or conversion engine: capabilities, settings, whether it can run here.
+export type Engine = Schemas['EngineOut']
+export type Capabilities = Schemas['Capabilities']
 
 export async function listEngines(): Promise<Engine[]> {
   return (await request('/api/engines')).json()
 }
 
-export interface Status {
-  device: string // the speech engines'
-  optimize: boolean
-  torch: string // PyTorch build, e.g. 2.14.1+cu130
-  asr_loaded: boolean
-  aligner_loaded: boolean
-  separation_loaded: boolean
-  singing_loaded: boolean
-  // Import clean-up options whose model is configured.
-  cleanup: CleanupOption[]
-  karaoke: boolean // the lead / backing vocals split's model is there (covers)
-  // No engine's model is configured or downloaded yet (a first run).
-  no_speech_model: boolean
-  version: string // this studio's
-  update: { version: string; url: string } | null // a newer release (checked on GitHub daily)
-  // The GPU's memory and the settings picked for it (src/polyvox/vram.py).
-  gpu: GpuProfile
-  loaded_engines: string[] // engines with a model in memory
-}
+export type Status = Schemas['StatusOut']
 
 export type EngineOptions = Record<string, number | boolean | string>
 
@@ -145,11 +56,7 @@ export interface ReferenceClips {
 // An uploaded clip (with its transcript, where the input takes one), or dataset clips.
 export type ReferenceAudio = { file: File; text: string } | { clips: ReferenceClips }
 
-export interface ReferenceClip {
-  index: number
-  text: string
-  seconds: number
-}
+export type ReferenceClip = Schemas['ReferenceClipOut']
 
 // How a dataset's reference clips are picked: the cleanest transcripts, or the clips most like its voice.
 export type ReferencePick = 'text' | 'voice'
@@ -190,49 +97,22 @@ async function request(input: string, init?: RequestInit): Promise<Response> {
   return resp
 }
 
-export interface GpuProfile {
-  total_gb: number | null // null: no CUDA GPU
-  name: string // "16 GB or more", "12 GB", "8 GB", "under 8 GB", "CPU"
-  exclusive: boolean // TTS and the preparation models take turns on the GPU
-  denoise_on_cpu: boolean
-  note: string // what doesn't fit, if anything
-}
+// The GPU's memory and the settings picked for it (src/polyvox/vram.py).
+export type GpuProfile = Schemas['GpuOut']
 
 export async function getStatus(): Promise<Status> {
   return (await request('/api/status')).json()
 }
 
 // Models the studio uses (src/polyvox/models.py).
-export interface ModelInfo {
-  setting: string
-  name: string
-  purpose: string
-  repo: string
-  hub: 'huggingface' | 'modelscope'
-  size_mb: number
-  license: string
-  // downloaded: in the models folder; custom: configured explicitly; missing: not downloaded.
-  state: 'downloaded' | 'custom' | 'missing'
-  path: string
-  fallback: boolean // when missing, still loads (from the hub's cache); else the feature is unavailable
-  group: ModelGroup // the Models tab's section
-  ways: DownloadWay[] // how it can be downloaded when there's a choice ([] = one way)
-}
+export type ModelInfo = Schemas['ModelOut']
 
-export type ModelGroup = 'tts' | 'conversion' | 'dataset' | 'cleanup'
-export type DownloadWayId = 'prebuilt' | 'convert' | 'convert_keep'
+export type ModelGroup = ModelInfo['group']
+export type DownloadWayId = DownloadWay['id']
 
-export interface DownloadWay {
-  id: DownloadWayId
-  size_mb: number
-}
+export type DownloadWay = Schemas['DownloadWayOut']
 
-export interface ModelList {
-  models_dir: string
-  endpoint: string // the download source in use ("" = huggingface.co)
-  models: ModelInfo[]
-  job: DownloadJob | null // the download running, if any
-}
+export type ModelList = Omit<Schemas['ModelsOut'], 'job'> & { job: DownloadJob | null }
 
 export type DownloadJob = Job<{ downloaded: string[] }>
 
@@ -428,19 +308,8 @@ export async function transcribe(audio: File, language?: string): Promise<{ text
   return (await request('/api/asr', { method: 'POST', body: form })).json()
 }
 
-// The running synthesis (src/polyvox/inference.py Progress).
-export interface TtsProgress {
-  phase: 'idle' | 'downloading' | 'loading' | 'preparing' | 'compiling' | 'generating'
-  model?: string // downloading: the model that a request needs first (step / expected in MB)
-  step: number
-  expected: number | null // an estimate: the text decides when generation stops
-  attempt: number // VoxCPM retries a generation that runs far too long
-  elapsed: number // seconds
-  // Loading / compiling: seconds in the phase, and how long it took last time on this computer
-  // (null: not measured here yet).
-  phase_elapsed?: number | null
-  last_time?: number | null
-}
+// The running synthesis (each engine's Progress).
+export type TtsProgress = Schemas['TtsProgressOut']
 
 /** Where each take of the text would end (offsets into it), with a reference or voice or without. */
 export async function getTakes(engine: string, text: string, cloning: boolean): Promise<number[]> {
@@ -497,59 +366,18 @@ export async function editSpeech(engine: string, audio: Blob, text: string, newT
 
 // Training
 
-export interface DatasetReport {
-  id: string
-  samples: number
-  dropped: number // dropped in review: not in training, nor in the numbers here
-  untranscribed: number // clips without text yet: not in training
-  short_clips: number // shorter than 0.3 s
-  long_clips: number // longer than 30 s
-  valid: number
-  total_seconds: number
-  min_seconds: number | null
-  median_seconds: number | null
-  max_seconds: number | null
-  sample_rates: Record<string, number>
-  errors: string[]
-  warnings: string[]
-}
+export type DatasetReport = Schemas['DatasetReportOut']
 
-export type RunStatus = 'running' | 'stopping' | 'complete' | 'incomplete' | 'failed'
+export type RunStatus = RunSummary['status']
 
-export interface RunSummary {
-  name: string
-  engine: string
-  path: string // its folder in the LoRA folder ("<engine>/<name>"): its checkpoints' ids start with it
-  status: RunStatus
-  step: number | null
-  saved_step: number | null
-  num_iters: number
-  lora_rank: number | null
-  lora_alpha: number | null
-  train_manifest: string
-  val_manifest: string
-  updated: number
-}
+export type RunSummary = Schemas['RunSummary']
 
 // { step, "loss/diff", "loss/stop", lr, ... } as logged by the training script.
 export type MetricPoint = { step: number } & Record<string, number>
 
-export interface RunDetail extends RunSummary {
-  config: Record<string, unknown>
-  params: FormValues // the training form's values it was started with
+export type RunDetail = Omit<Schemas['RunDetail'], 'train' | 'val'> & {
   train: MetricPoint[]
   val: MetricPoint[]
-  seconds_per_step: number | null
-  samples: { step: number; index: number; file: string }[]
-  references: string[]
-  model_inputs: string[] // reference_<i>_16k.wav: the references as the model hears them
-  sample_texts: string[]
-  val_clips: number
-  log: string[] // console lines: the tail, or with logFrom the lines after it
-  log_next: number // logFrom for the next poll
-  log_partial: boolean // the last line may still change: the next poll's first line replaces it
-  log_appended: boolean // log continues the poller's lines
-  since: number | null // set: train / val hold only the points after this step
 }
 
 const CONSOLE_LINES = 200 // as many as the server's tail
@@ -567,32 +395,7 @@ export interface TrainRequest {
 }
 
 // What a run of these settings will do (POST /api/training/plan; Engine.plan).
-export interface RunPlan {
-  values: FormValues // the fields that follow (num_iters, warmup_steps, ...), except those set by hand
-  summary: {
-    kind: 'epochs' | 'stages' | 'pieces'
-    steps: number | null
-    model: 'lora' | 'full' | 'v4_lora'
-    rank?: number
-    alpha?: number
-    // kind "epochs"
-    per_step?: number
-    batch?: number
-    accum?: number
-    epochs?: number | null // the passes over the clips the steps make
-    save_interval?: number
-    warmup_steps?: number
-    // kind "stages" (GPT-SoVITS)
-    sovits?: number
-    gpt?: number
-    gpt_batch?: number
-    // kind "pieces" (RVC)
-    pieces?: number
-    save_every?: number
-  }
-  name_tag: string // the model part of a run name
-  samples: { every: number; unit: 'steps' | 'epochs' } // validation samples
-}
+export type RunPlan = Schemas['PlanOut']
 
 export async function planRun(body: {
   engine: string
@@ -618,53 +421,18 @@ export async function listDatasets(): Promise<string[]> {
   return (await request('/api/datasets')).json()
 }
 
-export interface ImportPreview {
-  kind: 'gsv' | 'csv' | 'jsonl' | 'folder'
-  source: string
-  rows: number
-  found: number // audio and transcript
-  untranscribed: number // audio, no transcript: ASR can fill it in
-  missing: number
-  duplicates: number
-  unreadable: number
-  long_recordings: number // too long for a training clip: slice them
-  total_seconds: number
-  median_seconds: number | null
-  sample_rates: Record<string, number>
-  examples: { text: string; audio: string }[]
-  missing_examples: string[]
-  suggested_name: string
-}
+export type ImportPreview = Omit<Schemas['ImportPreviewOut'], 'kind'> & { kind: 'gsv' | 'csv' | 'jsonl' | 'folder' }
 
 export async function previewImport(source: string, audioDir: string): Promise<ImportPreview> {
   return (await postJson('/api/datasets/import/preview', { source, audio_dir: audioDir || null })).json()
 }
 
-export interface Job<R = unknown> {
-  id: string
-  kind: string
-  title: string
-  state: 'running' | 'done' | 'failed' | 'cancelled'
-  phase: string
-  done: number
-  total: number
-  /** Estimate for the current phase, from its rate so far; null until it has one. */
-  seconds_left: number | null
-  rate: number | null // done per second over the last few seconds (downloads: MB/s)
-  error: string | null
-  result: R
-  subject: string // e.g. the dataset it works on
-  label: string // e.g. which dataset step ('add', 'remaining', 'slice', ...)
-  download?: ModelDownload | null // a model the job needs, downloading first
-}
+// A background job (jobs.py): `result` is the job kind's own.
+export type Job<R = unknown> = Omit<Schemas['JobOut'], 'result'> & { result: R }
 
 /** A model downloading because a feature needs it (sizes in MB). */
-export interface ModelDownload {
-  setting: string
-  name: string
-  done: number
-  total: number
-}
+/** A model downloading because a feature needs it (sizes in MB). */
+export type ModelDownload = Schemas['ModelDownloadOut']
 
 // Optional clean-up before import (src/polyvox/separation.py).
 export type CleanupOption = 'separate' | 'dereverb' | 'denoise'
@@ -688,10 +456,8 @@ export type CheckFlag =
 export const TRIMMABLE_FLAGS: CheckFlag[] = ['edge_sound', 'long_silence']
 
 // Alignment checks over a whole dataset (checks.summarize).
-export interface CheckSummary {
+export type CheckSummary = Omit<Schemas['CheckSummaryOut'], 'aligner' | 'flags'> & {
   aligner: Aligner | null
-  checked: number
-  flagged: number
   flags: Partial<Record<CheckFlag, number>>
 }
 
@@ -721,13 +487,7 @@ export const STEP_DEFAULTS: StepSettings = {
 }
 
 // What each step still has to do (dropped clips don't count), and the settings it last ran with.
-export interface StepStatus {
-  sources: { clips: number; recordings: number; dropped: number }
-  clean_up: { clips: number } // not cleaned yet
-  slice: { recordings: number; seconds: number } // not sliced yet
-  transcribe: { clips: number } // without text
-  check: { clips: number } // with text, not checked for it
-  tidy: { trimmable: number }
+export type StepStatus = Omit<Schemas['StepStatusOut'], 'settings' | 'job'> & {
   settings: { [K in StepName]?: Partial<StepSettings[K]> }
   job: Job<Record<string, unknown>> | null // running on this dataset (started from a page closed since)
 }
@@ -754,14 +514,7 @@ export async function runRemaining(id: string, settings: StepSettings): Promise<
 }
 
 // What deleting a dataset removes and affects (for the confirmation).
-export interface DatasetDeletion {
-  folder: string
-  clips: number
-  bytes: number
-  runs: string[] // trained on its clips: can't be resumed or continued after
-  outside_recordings: number // recordings it only points at: not deleted
-  blocked: 'shared' | 'job' | 'training' | null // why it can't be deleted now
-}
+export type DatasetDeletion = Schemas['DeletionOut']
 
 export async function getDeletion(id: string): Promise<DatasetDeletion> {
   return (await request(`/api/datasets/deletion?id=${encodeURIComponent(id)}`)).json()
@@ -800,13 +553,7 @@ export async function addSource(
 // Loudness normalization (src/polyvox/loudness.py).
 export const DEFAULT_LUFS = -20
 
-export interface ExportFormat {
-  id: string
-  label: string
-  description: string
-  min_seconds: number | null // suggested clip length range
-  max_seconds: number | null
-}
+export type ExportFormat = Schemas['ExportFormatOut']
 
 export const EXPORT_LANGUAGES = ['zh', 'ja', 'en', 'ko', 'yue'] as const // GPT-SoVITS codes
 
@@ -845,11 +592,7 @@ export async function dropFlagged(id: string, flag: CheckFlag): Promise<number> 
   return (await (await postJson('/api/datasets/drop-flagged', { id, flag })).json()).dropped
 }
 
-export interface TrimResult {
-  trimmed: number
-  skipped: number // can't be rewritten in place (format, or outside the dataset folder)
-  review: number // also flagged Mismatch / Missing words: left for review
-}
+export type TrimResult = Schemas['TrimOut']
 
 /** Trim every clip with one flag at its checked edges (originals kept in originals/). */
 export async function trimFlagged(id: string, flag: CheckFlag): Promise<TrimResult> {
@@ -864,46 +607,16 @@ export async function cancelJob(id: string): Promise<void> {
   await postJson(`/api/jobs/${encodeURIComponent(id)}/cancel`)
 }
 
-export interface ClipRow {
-  index: number // stable id within the dataset (for audio)
-  file: string
-  text: string
-  seconds: number | null // null: unreadable or missing
-  asr: boolean // transcript made by ASR
-  score: number | null // alignment check; null: not checked (for this text)
-  flags: CheckFlag[]
-  speech: [number, number] | null // aligned words' span in seconds, when checked
-  peaks: number[] | null // waveform outline: peak level 0..1 per equal slice
-  dropped: boolean // dropped in review: left out of training runs
-  trim: [number, number] | null // what trimming keeps, seconds; null: not checked, or little to trim
-}
+export type ClipRow = Omit<Schemas['ClipRowOut'], 'flags'> & { flags: CheckFlag[] }
 
-export interface AlignedWord {
-  text: string
-  start: number
-  end: number
-  confidence: number
-  weak: boolean // unsure enough that it is likely not what was said
-}
+export type AlignedWord = Schemas['WordOut']
 
 // What ASR heard, compared with the transcript (checks.compare_asr).
-export interface Heard {
-  text: string
-  extra: number // words ASR heard that the transcript lacks
-  missing: number
-  changed: number
-  diff: ['equal' | 'missing' | 'extra' | 'changed', string, string][] // (op, transcript part, ASR part)
-}
+export type Heard = Schemas['HeardOut']
 
-export interface ClipDetail extends ClipRow {
+export type ClipDetail = Omit<Schemas['ClipDetailOut'], 'flags' | 'aligner'> & {
+  flags: CheckFlag[]
   aligner: Aligner | null
-  words: AlignedWord[] // empty when not checked (or checked before word timings were kept)
-  heard: Heard | null // when the check compared with ASR
-  // Untranscribed sound a pause separates from the words lies before / after this second.
-  sound_before: number | null
-  sound_after: number | null
-  speaker: number | null // similarity of the voice to the dataset's, when scored
-  clipped: number | null // flat tops at the peak, when measured
 }
 
 /** Trim one clip in place to `keep` seconds, or at its checked edges (the original is kept). */
@@ -936,11 +649,9 @@ export async function getDatasetClip(source: DatasetSource, index: number): Prom
   return (await request(`/api/dataset-clip?${new URLSearchParams({ ...source, index: String(index) })}`)).json()
 }
 
-export interface ClipPage {
-  total: number // clips matching the search / filter
+export type ClipPage = Omit<Schemas['ClipPageOut'], 'rows' | 'checks'> & {
   rows: ClipRow[]
   checks: CheckSummary | null // over the whole dataset; null: never checked
-  dropped: number // clips dropped in review, whole dataset
 }
 
 // A dataset in the data dir, or the copy a training run trains on.
@@ -1020,10 +731,7 @@ export async function stopTraining(): Promise<void> {
   await postJson('/api/training/stop')
 }
 
-export interface Similarity {
-  target: number | null // how real clips of the training set score
-  scores: Record<string, number> // sample / reference file -> similarity to the voice
-}
+export type Similarity = Schemas['SimilarityOut']
 
 /** Speaker similarity (CAM++) of a run's samples to the voice it trains on. */
 export async function getSimilarity(name: string): Promise<Similarity> {
