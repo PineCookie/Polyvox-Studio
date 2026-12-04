@@ -239,6 +239,7 @@ class Engine(ABC):
     model_setting: str  # its base model's setting (one of model_specs)
     model_specs: tuple[ModelSpec, ...] = ()  # the models it uses (models.all_specs collects them)
     worker_module: str  # run as `python -m <module> <config> --samples-dir ... --stop-file ...`
+    train_final_step_offset: int = 0  # final checkpoint step relative to num_iters
     # The losses a run's charts show first (the rest follow as its worker logs them).
     chart_losses: tuple[str, ...] = ("loss/diff", "loss/stop")
     # The files of one of its checkpoints / voices in the LoRA folder (lora_library): the first

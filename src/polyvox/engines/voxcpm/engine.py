@@ -166,6 +166,7 @@ class VoxCPMEngine(Engine):
 
     model_specs = MODEL_SPECS
     worker_module = "polyvox.engines.voxcpm.worker"
+    train_final_step_offset = -1  # the vendored loop counts from zero
     checkpoint_files = (lora_library.WEIGHTS_FILE,)
 
     @classmethod

@@ -2,12 +2,13 @@
 // and fetched again where something changed it (useRefresh) instead of by each component. What
 // changes on its own (jobs, a synthesis' progress, a training run) the server pushes (useEvents);
 // the polls below stand in only while that connection is down.
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { QueryCache, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getStatus, getTtsProgress, listDatasets, listEngines, listLoras, listRuns } from './api'
 import type { Job, TtsProgress } from './api'
 
 const RUNS_POLL_MS = 4000 // the run list while the Train tab is open
+const ENGINES_POLL_MS = 10000 // model availability can change even while Models is closed
 const PROGRESS_POLL_MS = 400 // a synthesis' progress while it runs
 const TRAINING_POLL_MS = 2000 // a training run's new log lines
 
@@ -29,9 +30,18 @@ export const queryClient = new QueryClient({
 
 // The server's events are arriving (useEvents): polls rest.
 let live = false
-export const eventsLive = () => live
-/** A poll interval that applies only while the events are down. */
-export const pollUnlessLive = (ms: number) => () => (live ? false : ms)
+const liveListeners = new Set<() => void>()
+function subscribeLive(listener: () => void) {
+  liveListeners.add(listener)
+  return () => liveListeners.delete(listener)
+}
+function setEventsLive(next: boolean) {
+  if (next === live) return
+  live = next
+  liveListeners.forEach((listener) => listener())
+}
+export const useEventsLive = () => useSyncExternalStore(subscribeLive, () => live)
+const useFallbackInterval = (ms: number) => (useEventsLive() ? false : ms)
 
 export const KEYS = {
   status: ['status'],
@@ -47,16 +57,22 @@ const PROGRESS_KEY = ['tts-progress']
 const TRAINING_KEY = ['training']
 
 export const useStatus = () => useQuery({ queryKey: KEYS.status, queryFn: getStatus })
-export const useEngines = () => useQuery({ queryKey: KEYS.engines, queryFn: listEngines, staleTime: Infinity })
+export const useEngines = () =>
+  useQuery({
+    queryKey: KEYS.engines,
+    queryFn: listEngines,
+    staleTime: Infinity,
+    refetchInterval: useFallbackInterval(ENGINES_POLL_MS),
+  })
 export const useLoras = () => useQuery({ queryKey: KEYS.loras, queryFn: listLoras })
 export const useDatasets = () => useQuery({ queryKey: KEYS.datasets, queryFn: listDatasets })
 export const useRuns = () =>
-  useQuery({ queryKey: KEYS.runs, queryFn: listRuns, refetchInterval: pollUnlessLive(RUNS_POLL_MS) })
+  useQuery({ queryKey: KEYS.runs, queryFn: listRuns, refetchInterval: useFallbackInterval(RUNS_POLL_MS) })
 export const useTtsProgress = () =>
   useQuery({
     queryKey: PROGRESS_KEY,
     queryFn: getTtsProgress,
-    refetchInterval: pollUnlessLive(PROGRESS_POLL_MS),
+    refetchInterval: useFallbackInterval(PROGRESS_POLL_MS),
     gcTime: 0, // shown only while a synthesis runs: never the last one's progress
     meta: { quiet: true },
   })
@@ -68,7 +84,7 @@ export const useTrainingActivity = () =>
     queryKey: TRAINING_KEY,
     queryFn: () => Date.now(),
     staleTime: Infinity,
-    refetchInterval: pollUnlessLive(TRAINING_POLL_MS),
+    refetchInterval: useFallbackInterval(TRAINING_POLL_MS),
   }).data
 
 /** Fetch these shared lists again (after something here changed them). */
@@ -85,15 +101,32 @@ export function useEvents() {
     const on = <T>(kind: string, handle: (data: T) => void) =>
       source.addEventListener(kind, (e) => handle(JSON.parse((e as MessageEvent<string>).data) as T))
     source.onopen = () => {
-      live = true
+      setEventsLive(true)
       // Anything may have changed while the connection was down.
       client.invalidateQueries({ queryKey: KEYS.status })
+      client.invalidateQueries({ queryKey: KEYS.engines })
       client.invalidateQueries({ queryKey: KEYS.runs })
+      // A restarted server cannot send snapshots of jobs from the previous process.
+      client.invalidateQueries({
+        queryKey: ['job'],
+        predicate: (q) => (q.state.data as Job | undefined)?.state === 'running',
+      })
     }
     source.onerror = () => {
-      live = false // the browser reconnects by itself; polls cover the gap
+      setEventsLive(false) // the browser reconnects by itself; polls cover the gap
     }
-    on<Job>('job', (job) => client.setQueryData(jobKey(job.id), job))
+    on<Job>('job', (job) => {
+      const key = jobKey(job.id)
+      const previous = client.getQueryData<Job>(key)
+      if (job.state === 'running' && previous && previous.state !== 'running') return
+      // The streamed snapshot supersedes an in-flight fallback poll.
+      client.cancelQueries({ queryKey: key, exact: true })
+      client.setQueryData(key, job)
+      if (job.kind === 'download' && job.state !== 'running' && previous?.state !== job.state) {
+        client.invalidateQueries({ queryKey: KEYS.engines })
+        client.invalidateQueries({ queryKey: KEYS.status })
+      }
+    })
     on<TtsProgress>('tts', (progress) => client.setQueryData(PROGRESS_KEY, progress))
     on('status', () => client.invalidateQueries({ queryKey: KEYS.status }))
     on('training', (activity) => {
@@ -102,7 +135,7 @@ export function useEvents() {
     })
     return () => {
       source.close()
-      live = false
+      setEventsLive(false)
     }
   }, [client])
 }

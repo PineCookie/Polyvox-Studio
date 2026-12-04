@@ -91,9 +91,18 @@ async function errorMessage(resp: Response): Promise<string> {
   return `${resp.status} ${resp.statusText}`
 }
 
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function request(input: string, init?: RequestInit): Promise<Response> {
   const resp = await fetch(input, init)
-  if (!resp.ok) throw new Error(await errorMessage(resp))
+  if (!resp.ok) throw new ApiError(await errorMessage(resp), resp.status)
   return resp
 }
 
@@ -609,8 +618,8 @@ export async function trimFlagged(id: string, flag: CheckFlag): Promise<TrimResu
   return (await postJson('/api/datasets/trim-flagged', { id, flag })).json()
 }
 
-export async function getJob<J extends Job>(id: string): Promise<J> {
-  return (await request(`/api/jobs/${encodeURIComponent(id)}`)).json()
+export async function getJob<J extends Job>(id: string, signal?: AbortSignal): Promise<J> {
+  return (await request(`/api/jobs/${encodeURIComponent(id)}`, { signal })).json()
 }
 
 export async function cancelJob(id: string): Promise<void> {

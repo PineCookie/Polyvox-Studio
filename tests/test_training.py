@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from polyvox import training
-from polyvox.training import TrainingConflict, TrainParams
+from polyvox.training import TrainingConflict, TrainParams, write_config
 
 from conftest import make_dataset, wait_for, wait_idle
 
@@ -153,6 +153,32 @@ def test_resume_complete_run_needs_more_steps(training, data_dir):
     training.resume("a", num_iters=1000)
     config = training.detail("a").config
     assert config["num_iters"] == config["max_steps"] == 1000
+
+
+@pytest.mark.parametrize("engine_id", ["dots_tts", "fish_s2", "gpt_sovits", "rvc"])
+def test_one_based_run_can_resume_its_last_step_and_continue(training, lora_dir, monkeypatch, engine_id):
+    engine = training.engines[engine_id]
+    monkeypatch.setattr(engine, "training_unavailable", lambda: None)
+    launched = []
+    monkeypatch.setattr(training, "_launch", lambda name, run_dir: launched.append(name))
+    run = lora_dir / engine_id / "one_based"
+    latest = run / "checkpoints" / "latest"
+    latest.mkdir(parents=True)
+    write_config(run, {"engine": engine_id, "num_iters": 10})
+    state = latest / "training_state.json"
+    state.write_text('{"step": 9}', encoding="utf-8")
+
+    assert training.list_runs()[0].status == "incomplete"
+    training.resume(run.name)
+
+    state.write_text('{"step": 10}', encoding="utf-8")
+    assert training.list_runs()[0].status == "complete"
+    with pytest.raises(ValueError, match="This run is complete"):
+        training.resume(run.name)
+    with pytest.raises(ValueError, match="Step count must exceed"):
+        training.resume(run.name, num_iters=10)
+    assert training.resume(run.name, num_iters=11).status == "incomplete"
+    assert launched == [run.name, run.name]
 
 
 def test_resume_adopts_webui_run(training, data_dir, lora_dir, model_dir):

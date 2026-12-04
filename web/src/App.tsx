@@ -194,23 +194,24 @@ export default function App() {
 
   async function importPackage(file: File) {
     try {
-      const { id, engine } = await importLora(file)
-      refresh('loras')
-      tryCheckpoint(id, engine) // the list isn't refreshed yet: give the engine
+      const { id } = await importLora(file)
+      await refresh('loras')
+      tryCheckpoint(id)
     } catch (e) {
       setError((e as Error).message)
     }
   }
 
   // A voice made here (GPT-SoVITS weights imported, a reference saved): list it and speak with it.
-  function voiceMade(id: string, engine: string) {
-    refresh('loras')
-    setVoice({ engine, lora: id })
+  async function voiceMade(id: string, engine: string) {
+    await refresh('loras')
+    if (client.getQueryData<typeof loras>(KEYS.loras)?.some((l) => l.id === id)) setVoice({ engine, lora: id })
   }
 
-  function tryCheckpoint(loraId: string, known?: string) {
-    const engine = known ?? loras.find((l) => l.id === loraId)?.engine
-    if (!engine) return
+  function tryCheckpoint(loraId: string) {
+    const checkpoint = client.getQueryData<typeof loras>(KEYS.loras)?.find((l) => l.id === loraId)
+    if (!checkpoint) return
+    const { engine } = checkpoint
     if (engines.some((e) => e.id === engine && e.capabilities.conversion)) {
       setConvertPick({ id: loraId, key: Date.now() })
       switchTab('convert')
@@ -326,6 +327,7 @@ export default function App() {
             busy={busy}
             onEdit={editClip}
             onSpoken={spoken}
+            onError={showError}
           />
         </SynthesisPanel>
       </main>

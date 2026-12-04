@@ -2,9 +2,9 @@
 // (queries.ts useEvents); /api/jobs/{id} is polled only while the events are down.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { getJob } from './api'
+import { ApiError, getJob } from './api'
 import type { Job } from './api'
-import { eventsLive, jobKey } from './queries'
+import { jobKey, useEventsLive } from './queries'
 
 const JOB_POLL_MS = 700
 // Polls that may fail in a row (server busy or restarting) before the job is shown as failed; each
@@ -16,6 +16,7 @@ const MAX_FAILURES = 6
 export function useJob<J extends Job>(onEnd: (job: J) => void, initial: J | null = null) {
   const [started, setStarted] = useState<J | null>(initial)
   const client = useQueryClient()
+  const live = useEventsLive()
   const onEndRef = useRef(onEnd)
   useEffect(() => {
     onEndRef.current = onEnd
@@ -23,23 +24,24 @@ export function useJob<J extends Job>(onEnd: (job: J) => void, initial: J | null
 
   const query = useQuery({
     queryKey: jobKey(started?.id),
-    queryFn: () => getJob<J>(started!.id),
-    enabled: !!started,
+    queryFn: ({ signal }) => getJob<J>(started!.id, signal),
+    enabled: started?.state === 'running',
     initialData: started ?? undefined,
     staleTime: Infinity, // the events bring changes
     refetchInterval: (q) =>
-      eventsLive() || (q.state.data as J | undefined)?.state !== 'running' ? false : JOB_POLL_MS,
-    retry: MAX_FAILURES - 1,
+      live || q.state.status === 'error' || (q.state.data as J | undefined)?.state !== 'running' ? false : JOB_POLL_MS,
+    retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < MAX_FAILURES - 1,
     retryDelay: (failures) => JOB_POLL_MS * (failures + 1),
     meta: { quiet: true },
   })
   let job = (query.data as J | undefined) ?? started
+  if (started && started.state !== 'running' && job?.state === 'running') job = started
   if (query.isError && job?.state === 'running') job = { ...job, state: 'failed', error: query.error.message }
 
-  // Once, when the followed job stops running (not for one that had ended when it was set).
+  // Also handle jobs that ended before the start request answered.
   const ended = useRef<string | null>(null)
   useEffect(() => {
-    if (!job || !started || job.id !== started.id || started.state !== 'running') return
+    if (!job || !started || job.id !== started.id) return
     if (job.state !== 'running' && ended.current !== job.id) {
       ended.current = job.id
       onEndRef.current(job)

@@ -227,9 +227,8 @@ def saved_step(run_dir: Path) -> int | None:
     return None
 
 
-def is_complete(saved: int | None, num_iters: int) -> bool:
-    # The loop's last step is num_iters - 1; the script saves it before the final save.
-    return saved is not None and saved >= num_iters - 1
+def is_complete(saved: int | None, num_iters: int, final_step_offset: int) -> bool:
+    return saved is not None and saved >= num_iters + final_step_offset
 
 
 class ConsoleLines(BaseModel):
@@ -419,17 +418,18 @@ class TrainingManager:
             self._ensure_idle()
             run_dir = self._run_dir(name)
             original = read_config(run_dir)
-            config = self._engine(engine_of(original)).adopt(run_dir, dict(original))
+            engine = self._engine(engine_of(original))
+            config = engine.adopt(run_dir, dict(original))
 
             saved = saved_step(run_dir)
             if num_iters is not None:
-                if num_iters <= (saved or 0) + 1:
+                if is_complete(saved, num_iters, engine.train_final_step_offset):
                     raise ValueError(f"Step count must exceed the saved step ({saved}).")
                 # The cosine schedule restarts its decay over the new length.
                 config["num_iters"] = num_iters
                 if "max_steps" in config:
                     config["max_steps"] = num_iters
-            if is_complete(saved, int(config.get("num_iters", 0))):
+            if is_complete(saved, int(config.get("num_iters", 0)), engine.train_final_step_offset):
                 raise ValueError("This run is complete; raise the step count to continue training.")
 
             # Without this the script cannot tell where a latest/-only checkpoint
@@ -611,6 +611,9 @@ class TrainingManager:
     def _summary(self, run_dir: Path, config: dict, train: list[dict] | None = None) -> RunSummary:
         name = run_dir.name
         num_iters = int(config.get("num_iters", 0))
+        engine_id = engine_of(config)
+        engine = self.engines.get(engine_id)
+        final_step_offset = engine.train_final_step_offset if engine else 0
         saved = saved_step(run_dir)
         job = self._job
         step = saved
@@ -621,7 +624,7 @@ class TrainingManager:
                 train = parse_metrics(run_dir / "checkpoints" / "train.log")["train"]
             if train:
                 step = train[-1]["step"]
-        elif is_complete(saved, num_iters):
+        elif is_complete(saved, num_iters, final_step_offset):
             status = "complete"
         elif name in self._failed:
             status = "failed"
@@ -632,7 +635,7 @@ class TrainingManager:
         lora = config.get("lora") or {}
         return RunSummary(
             name=name,
-            engine=engine_of(config),
+            engine=engine_id,
             path=run_dir.relative_to(self.lora_dir).as_posix(),
             status=status,
             step=step,

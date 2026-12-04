@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cancelJob, ttsFileUrl } from '../api'
+import { ApiError, cancelJob, ttsFileUrl } from '../api'
 import type { TtsJob } from '../api'
 import { useT } from '../i18n'
 import { useJob } from '../useJob'
@@ -30,6 +30,7 @@ interface Props {
   onEdit: (clip: Clip, newText: string) => Promise<boolean>
   // A take's job ended (done, failed or cancelled).
   onSpoken: (clip: Clip, job: TtsJob) => void
+  onError: (message: string) => void
 }
 
 function fileName(clip: Clip): string {
@@ -41,7 +42,7 @@ function fileName(clip: Clip): string {
 }
 
 /** The takes of this session, newest first, under the editor. */
-export function History({ clips, onSpoken, ...props }: Props) {
+export function History({ clips, onSpoken, onError, ...props }: Props) {
   const t = useT()
   return (
     <section className="takes" aria-label={t.history}>
@@ -55,7 +56,7 @@ export function History({ clips, onSpoken, ...props }: Props) {
         <ol className="take-list">
           {clips.map((clip) =>
             clip.job ? (
-              <PendingTake key={clip.id} clip={clip} job={clip.job} onSpoken={onSpoken} />
+              <PendingTake key={clip.id} clip={clip} job={clip.job} onSpoken={onSpoken} onError={onError} />
             ) : (
               <Take key={clip.id} clip={clip} {...props} />
             ),
@@ -67,17 +68,30 @@ export function History({ clips, onSpoken, ...props }: Props) {
 }
 
 /** A take still being spoken: waiting its turn or speaking, its finished parts playable already. */
-function PendingTake({ clip, job: initial, onSpoken }: { clip: Clip; job: TtsJob; onSpoken: Props['onSpoken'] }) {
+function PendingTake({
+  clip,
+  job: initial,
+  onSpoken,
+  onError,
+}: { clip: Clip; job: TtsJob } & Pick<Props, 'onSpoken' | 'onError'>) {
   const t = useT()
-  const [job] = useJob<TtsJob>((j) => onSpoken(clip, j), initial)
+  const [job, setJob] = useJob<TtsJob>((j) => onSpoken(clip, j), initial)
   const current = job ?? initial
   const queued = current.phase === 'queued'
+  async function cancel() {
+    try {
+      await cancelJob(current.id)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setJob({ ...current, state: 'failed', error: e.message })
+      else onError((e as Error).message)
+    }
+  }
   return (
     <li className="take pending">
       <div className="take-top">
         <p className="take-text">{clip.text}</p>
         <div className="take-actions">
-          <button type="button" className="ghost small" onClick={() => cancelJob(current.id).catch(() => {})}>
+          <button type="button" className="ghost small" onClick={cancel} disabled={current.state !== 'running'}>
             {t.cancelTake}
           </button>
         </div>
@@ -97,7 +111,16 @@ function PendingTake({ clip, job: initial, onSpoken }: { clip: Clip; job: TtsJob
   )
 }
 
-function Take({ clip, onUseSeed, onRemove, editor, busy, onEdit }: { clip: Clip } & Omit<Props, 'clips' | 'onSpoken'>) {
+function Take({
+  clip,
+  onUseSeed,
+  onRemove,
+  editor,
+  busy,
+  onEdit,
+}: {
+  clip: Clip
+} & Omit<Props, 'clips' | 'onSpoken' | 'onError'>) {
   const t = useT()
   const [draft, setDraft] = useState<string | null>(null) // the new text while editing
   const [editing, setEditing] = useState(false)
