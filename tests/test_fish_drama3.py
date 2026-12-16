@@ -436,10 +436,10 @@ def tiny_drama3(slots=0, higgs=False):
     m.heads = [torch.randn(4096, dim) * 0.3 for _ in range(9)]
     m.decoder = Decoder(m, graphs=False)
     fmt = higgs_format(dim, 128) if higgs else (None, None)
-    for layer in m.backbone.layers:
-        layer.mlp.experts = model.Experts(
-            expert_stacks(experts=6, hidden=dim, inner=128, higgs=higgs), slots, "cpu", *fmt
-        )
+    stacks = [expert_stacks(experts=6, hidden=dim, inner=128, higgs=higgs) for _ in m.backbone.layers]
+    m.expert_cache = model.ExpertCache(stacks[0], len(stacks), slots, "cpu")
+    for i, layer in enumerate(m.backbone.layers):
+        layer.mlp.experts = model.Experts(stacks[i], slots, "cpu", *fmt, cache=m.expert_cache, index=i)
     return m
 
 
@@ -494,6 +494,61 @@ def test_guidance_strengthens_what_the_references_add():
     assert torch.allclose(model.guided(with_refs, without, 0.0), with_refs.log_softmax(-1))
     pushed = model.guided(with_refs, without, 1.0).softmax(-1)
     assert pushed[0] > with_refs.softmax(-1)[0] and pushed[2] < with_refs.softmax(-1)[2]
+
+
+@pytest.mark.parametrize("chunk_size", [2, 3, 48])
+def test_prompt_bf16_reduction_is_independent_of_cache_contents(monkeypatch, chunk_size):
+    monkeypatch.setattr(model, "STREAM_CHUNK", chunk_size)
+    layer = model.Experts(expert_stacks(), 3, "cpu")
+    hidden = torch.randn(10, 128, dtype=torch.bfloat16)
+    index = torch.arange(6).expand(10, -1)
+    weights = torch.rand(10, 6)
+    cold = layer(hidden, index, weights)
+    layer.counts.copy_(torch.tensor([0, 1, 0, 1, 0, 1]))
+    layer.plan()
+    assert set(layer.held) == {1, 3, 5}
+    assert torch.equal(layer(hidden, index, weights), cold)
+
+
+def test_shared_experts_reassign_slots_without_moving_graph_buffers():
+    a = expert_stacks()
+    b = {k: v.flip(0) for k, v in a.items()}
+    cache = model.ExpertCache(a, 2, 2, "cpu")
+    layers = [model.Experts(w, 2, "cpu", cache=cache, index=i) for i, w in enumerate((a, b))]
+    pointers = [x.data_ptr() for x in (cache.tables, cache.counts, *cache.gpu.values())]
+
+    def check_slots():
+        assert sorted(s for layer in layers for s in layer.held.values()) == list(range(4))
+        for layer in layers:
+            assert layer.table.tolist() == [layer.held.get(e, -1) for e in range(6)]
+            for expert, slot in layer.held.items():
+                for key, weights in layer.cpu.items():
+                    assert torch.equal(layer.gpu[key][slot], weights[expert])
+        assert pointers == [x.data_ptr() for x in (cache.tables, cache.counts, *cache.gpu.values())]
+
+    assert cache.plan(layers) == 0
+    assert [len(layer.held) for layer in layers] == [2, 2]
+    check_slots()
+    counts = torch.tensor([[0, 0, 6, 6, 6, 0], [9, 3, 2, 2, 1, 1]], dtype=torch.float32)
+    cache.counts.copy_(counts)
+    assert cache.plan(layers) == pytest.approx(27 / 36)
+    assert torch.equal(cache.counts, counts / 2)
+    assert [set(layer.held) for layer in layers] == [{2, 3, 4}, {0}]
+    check_slots()
+    saved = cache.tables.clone()
+    cache.counts.fill_(1)
+    cache.plan(layers)
+    assert torch.equal(cache.tables, saved)
+    cache.counts.copy_(counts.flip(0))
+    cache.plan(layers)
+    assert [set(layer.held) for layer in layers] == [{0}, {2, 3, 4}]
+    check_slots()
+    for layer in layers:
+        hidden = torch.randn(3, 128)
+        index = torch.tensor([[0, 2], [1, 3], [4, 5]])
+        weights = torch.rand(3, 2)
+        expected = dense_moe(layer.cpu, hidden, index, weights)
+        assert torch.allclose(layer(hidden, index, weights), expected, atol=1e-4)
 
 
 def test_planning_holds_the_most_used_experts():

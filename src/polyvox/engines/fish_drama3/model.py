@@ -3,12 +3,12 @@
 - Backbone: Qwen3.5-35B-A3B (40 layers, 3 Gated DeltaNet : 1 gated full attention, 256 routed
   experts of which 8 per token, plus a gated shared expert). The prompt goes through
   transformers' qwen3_5_moe modules (the checkpoint keys are theirs); decoding is decode.py's
-  own step on the same weights. The 4-bit attention linears are dequantized to bf16 once. At
+  own step on the same weights. The attention linears stay packed in 4 bits on CUDA. At
   audio rows its input is (token embedding + code-0 embedding) / sqrt(2).
 - Routed experts (16.6 GB in 4 bits): pinned CPU memory, the most used of them also in GPU slots
   (as many as fit). A decoding step reads each picked expert from its slot, or straight from
-  CPU memory over PCIe (kernels.py), so nothing waits on the CPU; ``plan`` refreshes which
-  experts are held from their use (the prompt's, then the frames'). In a HIGGS build
+  CPU memory over PCIe (kernels.py). ExpertCache.plan shares the slots across layers
+  by recent use (the prompt's, then the frames'). In a HIGGS build
   (convert.py) their values are levels of a 16-entry grid and their inputs are rotated.
 - Tower: 4 shared + 9 residual layers predicting codes 1..9 of each frame from the backbone's
   state (layer r embeds code r; its head gives code r + 1).
@@ -28,6 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -139,9 +140,61 @@ class Rotation:
         return rotate(x, signs, self.h)
 
 
+class ExpertCache:
+    """One fixed set of GPU slots for all layers. Graphs keep pointers to the weights,
+    counters and slot tables across replans. A slot holds all projections of one expert.
+    """
+
+    def __init__(self, stacks: dict[str, torch.Tensor], layers: int, slots: int, device):
+        experts = next(iter(stacks.values())).shape[0]
+        self.capacity = slots * layers
+        self.gpu = {
+            k: torch.empty((self.capacity, *v.shape[1:]), dtype=v.dtype, device=device) for k, v in stacks.items()
+        }
+        self.tables = torch.full((layers, experts), -1, dtype=torch.int32, device=device)
+        self.counts = torch.zeros((layers, experts), dtype=torch.float32, device=device)
+
+    def plan(self, layers: list[Experts], decay: float = 0.5) -> float:
+        """Use the same top-k routing budget per token in every layer to compare counts
+        directly. Return the fraction of recent routes covered by the new selection.
+        """
+        if not self.capacity:
+            return 0.0
+        counts = self.counts.cpu().numpy()
+        resident = np.zeros_like(counts, dtype=bool)
+        for row, layer in zip(resident, layers, strict=True):
+            row[list(layer.held)] = True
+
+        # Prefer resident experts on ties. Interleave layers for remaining ties so
+        # a short first prompt doesn't put every unused slot in the earliest layers.
+        order = np.lexsort((~resident.T.ravel(), -counts.T.ravel()))
+        wanted = np.zeros(counts.T.shape, dtype=bool)
+        wanted.flat[order[: self.capacity]] = True
+        total = counts.sum()
+        covered = float(counts[wanted.T].sum() / total) if total else 0.0
+        free = set(range(self.capacity))
+        tables = np.full(counts.shape, -1, dtype=np.int32)
+        for row, mask, layer in zip(tables, wanted.T, layers, strict=True):
+            for expert, slot in layer.held.items():
+                if mask[expert]:
+                    row[expert] = slot
+                    free.remove(slot)
+
+        for row, mask, layer in zip(tables, wanted.T, layers, strict=True):
+            for expert in np.flatnonzero(mask & (row < 0)).tolist():
+                slot = free.pop()
+                for key, weights in layer.cpu.items():
+                    self.gpu[key][slot].copy_(weights[expert], non_blocking=True)
+                row[expert] = slot
+            layer.held = dict(zip(np.flatnonzero(mask).tolist(), row[mask].tolist(), strict=True))
+        self.tables.copy_(torch.from_numpy(tables))
+        self.counts.mul_(decay)
+        return covered
+
+
 class Experts(nn.Module):
     """One layer's routed experts: 4-bit stacks in pinned CPU memory ({gate,up,down}_{q,s},
-    [E, ...]), ``slots`` of them also on the GPU (``table``: an expert's slot, or -1). A HIGGS
+    [E, ...]), the most used also on the GPU (``table``: an expert's slot, or -1). A HIGGS
     build's experts have a ``grid`` (their 16 levels) and a ``rotation`` of their inputs."""
 
     def __init__(
@@ -151,18 +204,22 @@ class Experts(nn.Module):
         device,
         grid: torch.Tensor | None = None,
         rotation: Rotation | None = None,
+        *,
+        cache: ExpertCache | None = None,
+        index: int = 0,
     ):
         super().__init__()
         self.cpu = stacks
         self.device = device
         self.grid = None if grid is None else grid.to(device, torch.float32)
         self.rotate = rotation or (lambda x: x)
-        self.slots = slots
+        self.slots = slots  # budget per layer on average; len(held) is the current occupancy
         self.experts = next(iter(stacks.values())).shape[0]
-        self.gpu = {k: torch.empty((slots, *v.shape[1:]), dtype=v.dtype, device=device) for k, v in stacks.items()}
-        self.held: dict[int, int] = {}  # expert -> slot
-        self.table = torch.full((self.experts,), -1, dtype=torch.int32, device=device)
-        self.counts = torch.zeros(self.experts, dtype=torch.float32, device=device)  # use since the last plan
+        self.cache = cache if cache is not None else ExpertCache(stacks, 1, slots, device)
+        self.gpu = self.cache.gpu
+        self.held: dict[int, int] = {}  # expert -> shared slot
+        self.table = self.cache.tables[index]
+        self.counts = self.cache.counts[index]
         self.fast = str(device).startswith("cuda")
         if self.fast:
             from .kernels import HostPointer
@@ -172,28 +229,8 @@ class Experts(nn.Module):
         self.zeros = torch.zeros(64, dtype=torch.int32, device=device)
 
     def plan(self, decay: float = 0.5) -> float:
-        """Hold the most used experts in the GPU slots (outside a graph: it reads the counts).
-        Returns the share of the use the held experts cover."""
-        if not self.slots:
-            return 0.0
-        counts = self.counts.cpu()
-        total = float(counts.sum())
-        want = counts.topk(min(self.slots, self.experts)).indices.tolist()
-        keep = {e: s for e, s in self.held.items() if e in set(want)}
-        free = [s for s in range(self.slots) if s not in set(keep.values())]
-        for e in want:
-            if e not in keep:
-                slot = free.pop()
-                for k, v in self.cpu.items():
-                    self.gpu[k][slot].copy_(v[e], non_blocking=True)
-                keep[e] = slot
-        self.held = keep
-        table = torch.full((self.experts,), -1, dtype=torch.int32)
-        table[list(keep)] = torch.tensor(list(keep.values()), dtype=torch.int32)
-        self.table.copy_(table)
-        covered = float(counts[list(keep)].sum()) / total if total else 0.0
-        self.counts.mul_(decay)
-        return covered
+        """Refresh a standalone layer. Shared caches are planned by Drama3.plan_experts."""
+        return self.cache.plan([self], decay)
 
     def forward(self, hidden, top_k_index, top_k_weights):
         """Any number of tokens (the prompt): rows grouped by expert, the held experts from their
@@ -214,30 +251,41 @@ class Experts(nn.Module):
             if c:
                 groups[e] = (tokens[start : start + c], gates[start : start + c])
                 start += c
-        cached = [(e, self.held[e]) for e in groups if e in self.held]
-        streamed = [e for e in groups if e not in self.held]
-        # A chunk at a time: a long prompt uses nearly every held expert, and unpacked all at once
-        # they took ~1 GB (bf16) at the GPU's fullest moment.
-        for i in range(0, len(cached), STREAM_CHUNK):
-            chunk = cached[i : i + STREAM_CHUNK]
-            index = torch.tensor([s for _, s in chunk], device=self.device)
-            self._run({k: v.index_select(0, index) for k, v in self.gpu.items()}, [e for e, _ in chunk],
-                      hidden, groups, out)  # fmt: skip
-        # Many missing (a prompt needs nearly every expert): the layer's whole stack to the GPU at once.
-        whole = _on_gpu(self.cpu, self.device) if len(streamed) > STREAM_CHUNK else None
-        for i in range(0, len(streamed), STREAM_CHUNK):
-            chunk = streamed[i : i + STREAM_CHUNK]
-            rows = torch.tensor(chunk)
-            parts = {}
-            for k, v in self.cpu.items():
-                if whole is not None:
-                    parts[k] = whole[k].index_select(0, rows.to(self.device))
-                else:  # gathered into pinned memory: a fast copy (indexing makes pageable)
-                    stage = _staging(k, v)[: len(chunk)]
-                    torch.index_select(v, 0, rows, out=stage)
-                    parts[k] = stage.to(self.device)  # waits: the staging buffer is reused
+        # Keep both rotation batch sizes and BF16 accumulation order independent
+        # of residency. Otherwise switching voices can change a seeded result.
+        experts = list(groups)
+        missing = sum(e not in self.held for e in experts)
+        whole = _on_gpu(self.cpu, self.device) if missing > STREAM_CHUNK else None
+        for i in range(0, len(experts), STREAM_CHUNK):
+            chunk = experts[i : i + STREAM_CHUNK]
+            if whole is not None:
+                rows = torch.tensor(chunk, device=self.device)
+                parts = {k: v.index_select(0, rows) for k, v in whole.items()}
+            else:
+                parts = self._gather(chunk)
             self._run(parts, chunk, hidden, groups, out)
         return out
+
+    def _gather(self, chunk: list[int]) -> dict[str, torch.Tensor]:
+        """Gather in expert order, filling missing rows from a reusable staging buffer."""
+        missing = [e for e in chunk if e not in self.held]
+        if not missing:
+            slots = torch.tensor([self.held[e] for e in chunk], device=self.device)
+            return {k: v.index_select(0, slots) for k, v in self.gpu.items()}
+        rows = torch.tensor(missing)
+        if len(missing) < len(chunk):
+            slots = torch.tensor([self.held.get(e, 0) for e in chunk], device=self.device)
+            positions = torch.tensor([i for i, e in enumerate(chunk) if e not in self.held], device=self.device)
+        parts = {}
+        for key, weights in self.cpu.items():
+            stage = _staging(key, weights)[: len(missing)]
+            torch.index_select(weights, 0, rows, out=stage)
+            streamed = stage.to(self.device)  # blocking: the staging buffer is reused
+            if len(missing) == len(chunk):
+                parts[key] = streamed
+            else:
+                parts[key] = self.gpu[key].index_select(0, slots).index_copy_(0, positions, streamed)
+        return parts
 
     def routed(self, hidden, experts, weights):
         """One token [1, dim] through its experts [k] with their weights [k]. On CUDA nothing is
@@ -506,8 +554,8 @@ class Drama3(nn.Module):
 
     def plan_experts(self) -> float:
         """Refresh the experts held on the GPU from their use; the mean share of use they cover."""
-        shares = [layer.mlp.experts.plan() for layer in self.backbone.layers]
-        return sum(shares) / len(shares)
+        layers = [layer.mlp.experts for layer in self.backbone.layers]
+        return self.expert_cache.plan(layers)
 
     @torch.inference_mode()
     def generate(
@@ -625,7 +673,7 @@ def load(
     experts: Stacks | None = None,
 ) -> Drama3:
     """The 4-bit model in ``root``. ``expert_budget(bytes of one expert in every layer)`` -> GPU
-    slots per layer for the experts, asked once everything else is on the GPU (None: no slots).
+    slots per layer on average, pooled across layers after loading the rest (None: no slots).
     ``tower_bits`` 8: the tower's matrices in 8 bits (on CUDA; they're bf16 in the checkpoint):
     teacher-forced on real clips its codes' cross-entropy rose 0.02%, and frames got ~8% faster.
     ``experts``: ``read_experts`` of the same folder, when the caller started it earlier."""
@@ -743,7 +791,8 @@ def _load(root: Path, device: str, expert_budget, graphs: bool, tower_bits: int,
     stacks = experts.result()
     slots = expert_budget(expert_bytes(stacks[0]) * len(stacks)) if expert_budget else 0
     slots = max(0, min(slots, m.text_config.num_experts))
-    for layer, parts in zip(m.backbone.layers, stacks, strict=True):
-        layer.mlp.experts = Experts(parts, slots, device, grid, rotation)
-    logger.info("Drama 3 loaded in %.0f s; %d experts per layer held on the GPU", time.time() - t0, slots)
+    m.expert_cache = ExpertCache(stacks[0], len(stacks), slots, device)
+    for i, (layer, parts) in enumerate(zip(m.backbone.layers, stacks, strict=True)):
+        layer.mlp.experts = Experts(parts, slots, device, grid, rotation, cache=m.expert_cache, index=i)
+    logger.info("Drama 3 loaded in %.0f s; %d shared GPU expert slots", time.time() - t0, m.expert_cache.capacity)
     return m

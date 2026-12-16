@@ -268,7 +268,7 @@ class Runtime:
         logger.info("Drama 3 ready in %.1f s", time.time() - t0)
 
     def _expert_slots(self, per_expert: int) -> int:
-        """GPU slots per layer for the experts: what the card has left, less the reserve."""
+        """Average slots per layer in the shared cache, leaving the reserve free."""
         import torch
 
         device = self.device

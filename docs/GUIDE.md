@@ -98,7 +98,10 @@ per second of audio on a 16 GB GPU. The model's state after a reference is
 kept, so the lines after the first one with the same reference start sooner. It is a 35B mixture of experts, of which 3B
 work for each frame: its routed experts (17 GB in 4 bits) stay in the computer's
 memory, and the most used ones are also kept on the GPU (the rest are read over
-PCIe as needed). The conversion needs no calibration data: the experts are
+PCIe as needed). All 40 layers share one GPU cache. After reading the prompt and
+every 128 generated frames, the engine keeps the experts used most often across
+all layers, giving more space to layers that use a wider range of experts.
+The conversion needs no calibration data. The experts are
 stored as HIGGS (each block of 128 inputs rotated by a Hadamard matrix, then
 rounded to 16 levels fitted to a Gaussian), which on real speech came closer to
 the official weights than plain 4-bit rounding or GPTQ. A long text is spoken in parts of whole sentences (a line
