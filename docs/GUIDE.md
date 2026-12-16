@@ -104,7 +104,28 @@ all layers, giving more space to layers that use a wider range of experts.
 The conversion needs no calibration data. The experts are
 stored as HIGGS (each block of 128 inputs rotated by a Hadamard matrix, then
 rounded to 16 levels fitted to a Gaussian), which on real speech came closer to
-the official weights than plain 4-bit rounding or GPTQ. A long text is spoken in parts of whole sentences (a line
+the official weights than plain 4-bit rounding or GPTQ.
+
+The [v2 download](https://huggingface.co/PineCookie/drama-3-int4-higgs/tree/v2)
+and local conversion use the same [16 module shards](DRAMA3_WEIGHTS.md).
+The 40 full-attention Q/K/V/O projections are stored in INT8 in
+`attention.safetensors`. The 90 DeltaNet projections stay in INT4.
+
+To build v2 from the official checkpoint, use a fresh output directory
+with at least 24 GiB free. The second command also verifies a downloaded
+v2 model against its manifest.
+
+```sh
+python -m polyvox.engines.fish_drama3.convert models/fishaudio__drama-3 models/fishaudio__drama-3__mixed
+python -m polyvox.engines.fish_drama3.convert --verify models/fishaudio__drama-3__mixed
+```
+
+The [v1 archive](https://huggingface.co/PineCookie/drama-3-int4-higgs/tree/v1)
+uses INT4 full attention. Studio prefers a complete `__mixed` directory over
+`__int4`. Set `POLYVOX_DRAMA3_MODEL` to select a specific directory. Reload
+Drama 3 after switching versions.
+
+A long text is spoken in parts of whole sentences (a line
 break ends one too), about 50 Chinese characters or 25 English words each: within
 one take the voice slowly drifts from the reference, and each part starts from
 the reference again. The editor marks where each part ends and counts
@@ -466,7 +487,7 @@ they do (until one speech model is there, the other tabs point to the Models tab
 | GPT-SoVITS v2Pro / v2ProPlus, G2PW | synthesis and voice training (G2PW: Chinese pronunciation) | 1.7 + 0.6 GB |
 | GPT-SoVITS v4 | synthesis and voice training at 48 kHz | 0.8 GB |
 | Fish Audio S2-Pro | synthesis and LoRA training at 44.1 kHz; research and non-commercial use only | 11 GB |
-| Fish Audio Drama 3 | zero-shot synthesis at 44.1 kHz; a 4-bit build of the official weights (`PineCookie/drama-3-int4-higgs`, made by `convert.py`), or (chosen in its row) the official weights (39.6 GB) downloaded and converted on your computer to the same files, then removed or kept; the conversion is also the fallback when the build can't be downloaded; Fish Audio Community License; Built with Fish Audio | 22 GB |
+| Fish Audio Drama 3 | Zero-shot synthesis at 44.1 kHz. Choose the modular v2 build from `PineCookie/drama-3-int4-higgs` or convert the official weights (39.6 GB) locally. Both use INT8 full attention. Local conversion is also the fallback when the build is unavailable. Fish Audio Community License. Built with Fish Audio. | 24.2 GB |
 | Qwen3-ASR 1.7B | transcribing, slicing, Compare with ASR | 4.1 GB |
 | Qwen3-ForcedAligner 0.6B | slicing and checking clips | 1.9 GB |
 | wav2vec2 Chinese | second aligner for checks | 1.3 GB |

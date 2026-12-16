@@ -1062,7 +1062,7 @@ export const en = {
     convert_keep: (size: string) => `Official weights, converted here and kept (${size} download)`,
   } as Record<string, (size: string) => string>,
   downloadWaysHint:
-    'Both give the same 4-bit files. Converting takes a few minutes with a GPU (much longer without one); kept official weights stay in the models folder.',
+    'The modular v2 download and local conversion both use 4-bit experts and 8-bit full attention. Conversion takes a few minutes with a GPU. Official weights you choose to keep stay in the models folder.',
   downloadFrom: 'Download from',
   downloadSourceHint: 'Also used by models that download themselves when first used.',
   anotherMirror: 'Another mirror…',

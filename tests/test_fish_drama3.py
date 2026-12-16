@@ -13,7 +13,8 @@ from polyvox.engines.fish_drama3 import convert, engine, model, prompt
 
 P = "model.language_model.layers."
 EXPERT = P + "0.mlp.experts.1.down_proj.weight"
-DENSE = P + "3.self_attn.q_proj.weight"
+DENSE = P + "0.linear_attn.out_proj.weight"
+FULL = P + "3.self_attn.q_proj.weight"
 SHARED = P + "0.mlp.shared_expert.up_proj.weight"
 
 
@@ -27,6 +28,7 @@ def fake_fp8_checkpoint(folder):
     fp8 = (w / block.repeat_interleave(128, 0).repeat_interleave(128, 1)).to(torch.float8_e4m3fn)
     a = {
         EXPERT: fp8,
+        FULL: (torch.randn(256, 256) * 0.02).bfloat16(),
         DENSE: (torch.randn(256, 256) * 0.02).bfloat16(),
         P + "0.input_layernorm.weight": torch.ones(256).bfloat16(),
     }
@@ -82,11 +84,35 @@ def test_convert_quantizes_experts_and_dense_linears_and_copies_the_rest(tmp_pat
     assert torch.equal(out[dense + ".g_idx"], torch.arange(256, dtype=torch.int32) // convert.DENSE_GROUP)
     # The shared expert and the norm are copied unchanged; the expert's scales aren't kept.
     assert torch.equal(out[SHARED], b[SHARED]) and EXPERT + "_scale_inv" not in out and EXPERT not in out
-    assert stats["experts"]["tensors"] == 1 and stats["dense"]["tensors"] == 1
-    assert json.loads((tmp_path / "int4" / "config.json").read_text())["quantization_config"]["group_size"] == 128
+    assert stats["experts"]["tensors"] == 1 and stats["linear_attention"]["tensors"] == 1
+    assert json.loads((tmp_path / "int4" / "config.json").read_text())["quantization_config"] == convert.V2
     assert (tmp_path / "int4" / "codec.pth").read_bytes() == b"made up codec.pth"
     assert (tmp_path / "int4" / convert.STATS).is_file() and not (tmp_path / "int4.build").exists()
     assert seen[-1] == 1.0
+
+
+def test_conversion_writes_indexed_int8_once(tmp_path):
+    src, dst = tmp_path / "fp8", tmp_path / "mixed"
+    _, source, _ = fake_fp8_checkpoint(src)
+    stats = convert.convert(src, dst, device="cpu")
+    assert stats["full_attention"]["tensors"] == 1
+    index = json.loads((dst / convert.INDEX).read_text())
+    files = index["weight_map"]
+    assert {p.name for p in dst.glob("*.safetensors")} == set(files.values())
+    tensors = read_all(dst)
+    assert index["metadata"]["total_size"] == sum(t.nbytes for t in tensors.values())
+    base = FULL.removesuffix(".weight")
+    assert {k for k in files if k.startswith(base)} == {base + ".qweight", base + ".scales"}
+    assert files[base + ".qweight"] == files[base + ".scales"] == "attention.safetensors"
+    assert files[DENSE.removesuffix(".weight") + ".qweight"] == "linear_attention.safetensors"
+    q, scales = tensors[base + ".qweight"], tensors[base + ".scales"]
+    model.check_attention(base, q, scales, (256, 256))
+    w = source[FULL].float()
+    restored = (q.float() * scales.float().repeat_interleave(128, 0)).T
+    assert (restored - w).norm() / w.norm() < 0.01
+    manifest = json.loads((dst / "manifest.json").read_text())
+    for name, record in manifest["files"].items():
+        assert convert.digest(dst / name) == record["sha256"]
 
 
 def test_the_standalone_script_writes_the_same_build(tmp_path):
@@ -601,7 +627,7 @@ def test_dense_linears_can_have_smaller_groups(tmp_path):
     assert out[dense + ".scales"].shape == (256 // 32, 256) and out[dense + ".qzeros"].shape[0] == 256 // 32
     assert out[EXPERT.removesuffix(".weight") + ".scales"].shape == (384 // 128, 256)  # experts keep 128
     config = json.loads((tmp_path / "int4" / "config.json").read_text())["quantization_config"]
-    assert config["dense"]["group_size"] == 32 and config["experts"]["group_size"] == 128
+    assert config["linear_attention"]["group_size"] == 32 and config["experts"]["group_size"] == 128
 
 
 def test_a_higgs_build_tells_the_model_its_grid_and_rotation(tmp_path):
@@ -646,6 +672,8 @@ def test_8_bit_linears_stay_close_to_their_weights():
     w = torch.randn(96, 256) * 0.02
     w[3, 17] = 0.5  # an outlier spoils only its own group of 128
     lin = kernels.Int8Linear(w)
+    packed = kernels.Int8Linear(lin.q, scales=lin.scales)
+    assert torch.equal(packed.weight(), lin.weight())
     assert lin.q.dtype == torch.int8 and lin.scales.shape == (2, 96)
     assert ((lin.weight(torch.float32) - w).norm() / w.norm()) < 0.01
     x = torch.randn(3, 256)
@@ -764,3 +792,60 @@ def test_expert_stacks_read_in_the_background_equal_the_stored_tensors(tmp_path)
     (tmp_path / "b.safetensors").write_bytes((tmp_path / "b.safetensors").read_bytes()[:-8])
     with pytest.raises(OSError, match="ends inside a tensor"):
         Stacks(tmp_path, weight_map, groups).result()
+
+
+def test_local_v2_selection(tmp_path):
+    from polyvox.config import Settings
+
+    spec = models.by_setting()["drama3_model"]
+    settings = Settings(models_dir=tmp_path)
+    assert (spec.folder, spec.files) == (convert.FOLDER, convert.FILES)
+    legacy_folder, legacy_files = spec.legacy
+    old = tmp_path / legacy_folder
+    new = tmp_path / convert.FOLDER
+    new.mkdir()
+    for file in convert.FILES:
+        if file != "manifest.json":
+            (new / file).touch()
+    assert not spec.downloaded(tmp_path)
+    old.mkdir()
+    for file in legacy_files:
+        (old / file).touch()
+    assert settings.model_path(spec.setting) == str(old.resolve())
+    (new / "manifest.json").touch()
+    assert settings.model_path(spec.setting) == str(new.resolve())
+    assert settings.with_models(drama3_model=str(old)).model_path(spec.setting) == str(old)
+    (old / "config.json").unlink()
+    assert spec.downloaded(tmp_path)
+
+
+def test_v2_attention_uses_config_for_shape_checks():
+    text = dict(
+        layer_types=["full_attention"], hidden_size=128, head_dim=64, num_attention_heads=2, num_key_value_heads=1
+    )
+    shapes = convert.dimensions(text)
+    assert shapes[P + "0.self_attn.q_proj"] == (128, 256)
+    assert shapes[P + "0.self_attn.k_proj"] == (128, 64)
+    for key, (k, n) in shapes.items():
+        q = torch.zeros((k, n), dtype=torch.int8)
+        sc = torch.ones((k // 128, n), dtype=torch.float16)
+        model.check_attention(key, q, sc, (k, n))
+        with pytest.raises(ValueError, match="invalid INT8"):
+            model.check_attention(key, q.int(), sc, (k, n))
+        with pytest.raises(ValueError, match="invalid INT8"):
+            model.check_attention(key, q, sc[:, :-1], (k, n))
+
+
+def test_v2_rejects_unknown_format_and_bad_manifest(tmp_path):
+    config = {"quantization_config": {"quant_method": "drama3-mixed", "format_version": 3}}
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="Unsupported"):
+        model._config(tmp_path)
+    (tmp_path / "manifest.json").write_text('{"format_version": 2, "files": {}}')
+    with pytest.raises(ValueError, match="manifest"):
+        convert.validate(tmp_path, config, {})
+    assert convert.module(P + "4.mlp.experts.0.up_proj.qweight") == convert.EXPERTS[0]
+    assert convert.module(P + "5.mlp.experts.0.up_proj.qweight") == convert.EXPERTS[1]
+    assert convert.module(P + "3.self_attn.q_norm.weight") == "backbone"
+    with pytest.raises(ValueError, match="Unknown tensor"):
+        convert.module(P + "3.self_attn.q_proj.qzeros")

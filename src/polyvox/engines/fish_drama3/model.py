@@ -3,8 +3,8 @@
 - Backbone: Qwen3.5-35B-A3B (40 layers, 3 Gated DeltaNet : 1 gated full attention, 256 routed
   experts of which 8 per token, plus a gated shared expert). The prompt goes through
   transformers' qwen3_5_moe modules (the checkpoint keys are theirs); decoding is decode.py's
-  own step on the same weights. The attention linears stay packed in 4 bits on CUDA. At
-  audio rows its input is (token embedding + code-0 embedding) / sqrt(2).
+  own step on the same weights. CUDA keeps projections packed (INT8 for v2 full attention,
+  INT4 otherwise). At audio rows its input is (token embedding + code-0 embedding) / sqrt(2).
 - Routed experts (16.6 GB in 4 bits): pinned CPU memory, the most used of them also in GPU slots
   (as many as fit). A decoding step reads each picked expert from its slot, or straight from
   CPU memory over PCIe (kernels.py). ExpertCache.plan shares the slots across layers
@@ -33,7 +33,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .convert import dequant
+from . import convert
+from .convert import ATTENTION_GROUP, dequant
 from .reader import Stacks
 
 logger = logging.getLogger(__name__)
@@ -636,13 +637,33 @@ def expert_format(experts: dict, weight_map: dict, get: Callable, device):
     return torch.tensor(experts["grid"], dtype=torch.float32), Rotation(signs, device)
 
 
+def check_attention(base, q, scales, shape):
+    """Validate the indexed INT8 projection against the architecture before dispatch."""
+    k, n = shape
+    if (
+        q.dtype != torch.int8
+        or q.shape != (k, n)
+        or k % ATTENTION_GROUP
+        or scales.dtype != torch.float16
+        or scales.shape != (k // ATTENTION_GROUP, n)
+    ):
+        raise ValueError(f"invalid INT8 projection {base}")
+
+
 def _config(root: Path, weight_map: dict[str, str] | None = None) -> tuple[dict, dict[str, str]]:
     """The build's config and its tensors' shards (``weight_map`` when already read: 7 MB of JSON)."""
     cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
-    if (cfg.get("quantization_config") or {}).get("quant_method") != "drama3-int4":
+    quant = cfg.get("quantization_config") or {}
+    mixed = quant.get("quant_method") == "drama3-mixed"
+    if mixed:
+        if quant != convert.V2:
+            raise ValueError(f"Unsupported Drama 3 mixed format in {root}")
+    elif quant.get("quant_method") != "drama3-int4":
         raise ValueError(f"{root} is not Drama 3's 4-bit build.")
     if weight_map is None:
         weight_map = json.loads((root / "model.safetensors.index.json").read_text(encoding="utf-8"))["weight_map"]
+        if mixed:
+            convert.validate(root, cfg, weight_map)
     return cfg, weight_map
 
 
@@ -711,6 +732,9 @@ def _load(root: Path, device: str, expert_budget, graphs: bool, tower_bits: int,
     prefix = BACKBONE
     state, packed = {}, {}
     on_cuda = str(device).startswith("cuda")
+    mixed = cfg["quantization_config"]["quant_method"] == "drama3-mixed"
+    attention = convert.dimensions(cfg["text_config"]) if mixed else {}
+    logger.info("Drama 3 full attention: %s", "INT8 G128" if attention else "legacy INT4")
     for key in weight_map:
         if not key.startswith(prefix) or ".experts." in key:
             continue
@@ -720,10 +744,16 @@ def _load(root: Path, device: str, expert_budget, graphs: bool, tower_bits: int,
         if name.endswith(".qweight"):
             base = key.removesuffix(".qweight")
             if not any(base.endswith(d) for d in DENSE):
-                raise ValueError(f"unexpected 4-bit tensor {key}")
-            qweight, scales = get(key).to(device), get(base + ".scales").to(device)
-            if on_cuda:  # kept in 4 bits (kernels.Int4Linear)
+                raise ValueError(f"unexpected quantized tensor {key}")
+            qweight, scales = get(key), get(base + ".scales")
+            if base in attention:
+                check_attention(base, qweight, scales, attention[base])
+            qweight, scales = qweight.to(device), scales.to(device)
+            if on_cuda:
                 packed[name.removesuffix(".qweight")] = (qweight, scales)
+            elif base in attention:
+                w = qweight.float() * scales.float().repeat_interleave(ATTENTION_GROUP, 0)
+                state[name.removesuffix(".qweight") + ".weight"] = w.T.bfloat16().contiguous()
             else:
                 state[name.removesuffix(".qweight") + ".weight"] = dequant(qweight, scales).T.contiguous()
         else:
@@ -734,11 +764,14 @@ def _load(root: Path, device: str, expert_budget, graphs: bool, tower_bits: int,
     with torch.device("meta"):
         m.backbone = Qwen3_5MoeTextModel(m.text_config)
     if packed:
-        from .kernels import Int4Linear
+        from .kernels import Int4Linear, Int8Linear
 
         for name, (qweight, scales) in packed.items():
             parent, attr = name.rsplit(".", 1)
-            setattr(m.backbone.get_submodule(parent), attr, Int4Linear(qweight, scales))
+            projection = (
+                Int8Linear(qweight, scales=scales) if prefix + name in attention else Int4Linear(qweight, scales)
+            )
+            setattr(m.backbone.get_submodule(parent), attr, projection)
     missing, unexpected = m.backbone.load_state_dict(state, strict=False, assign=True)
     missing = [k for k in missing if ".experts." not in k]
     if missing or unexpected:

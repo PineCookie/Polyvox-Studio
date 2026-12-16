@@ -1024,7 +1024,7 @@ export const zh: Messages = {
     gsv_g2pw_model: 'GPT-SoVITS：多音字的读音',
     gsv_v4_model: '语音合成（48 kHz）、音色训练：v4 的 SoVITS 基础模型（梅尔 DiT）和声码器',
     s2_model: '语音合成（44.1 kHz）、零样本克隆；需要 16 GB 显卡',
-    drama3_model: '语音合成（44.1 kHz）、零样本克隆，以 4 位运行',
+    drama3_model: '语音合成（44.1 kHz）、零样本克隆，路由专家使用 4 位量化',
     rvc_model: '声音转换（翻唱）：RMVPE 音高提取',
     contentvec_model: 'RVC：待转换音频的内容特征',
     rvc_train_model: '训练 RVC 声音：32、40 和 48 kHz 的基础模型（生成器和判别器）',
@@ -1045,7 +1045,7 @@ export const zh: Messages = {
     convert_keep: (size) => `官方权重，在本机转换并保留（下载 ${size}）`,
   },
   downloadWaysHint:
-    '两种方式得到相同的 4 位文件。有显卡时转换只需几分钟（没有显卡会慢很多）；保留的官方权重留在 models 文件夹里。',
+    '模块化的 V2 预构建版本和本机转换都使用 4 位专家权重和 8 位全注意力投影。有显卡时转换需几分钟，选择保留的官方权重存放在 models 文件夹里。',
   downloadFrom: '下载来源',
   downloadSourceHint: '未下载的模型在首次使用时自动下载，也从这里下载。',
   anotherMirror: '其他镜像…',

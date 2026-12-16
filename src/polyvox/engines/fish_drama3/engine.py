@@ -39,6 +39,7 @@ from ..base import (
     SynthesisResult,
     TagGroup,
 )
+from . import convert
 
 logger = logging.getLogger(__name__)
 
@@ -295,34 +296,33 @@ class Runtime:
         return audio_io.mono_tensor(wav, self.codec.sample_rate, self.device)
 
 
-# Drama 3 in 4 bits as convert.py makes it from the official weights (78e5ab7).
+# Pin the modular v2 release. Keep existing v1 installations readable.
 DRAMA3_BUILD_REPO = "PineCookie/drama-3-int4-higgs"
-DRAMA3_BUILD_REVISION = "dedb85dba9318b2353cec15eda1142f8586a4e80"
+DRAMA3_BUILD_REVISION = "f19d1d946ea5259d799f74ecd77466ba0aae5d93"
 # The models it uses (models.all_specs: the Models tab, downloads, Settings.model_path).
 MODEL_SPECS = (
     ModelSpec(
         "drama3_model",
         "Fish Audio Drama 3",
-        "Text to speech (44.1 kHz), zero-shot cloning, run in 4 bits",
+        "Text to speech (44.1 kHz), zero-shot cloning, 4-bit experts",
         DRAMA3_BUILD_REPO,
-        "fishaudio__drama-3__int4",
-        (
-            "config.json",
-            "model.safetensors.index.json",
-            *(f"model-{i:05d}-of-00011.safetensors" for i in range(1, 12)),
-            "codec.pth",
-            "tokenizer.json",
-            "tokenizer_config.json",
-            "special_tokens_map.json",
-            "chat_template.jinja",
-            "LICENSE",
-            "NOTICE",
-            "quant_stats.json",
-        ),
-        24_070,
+        convert.FOLDER,
+        convert.FILES,
+        24_193,
         license="Fish Audio Community License (free below USD 500k yearly revenue; no hosted services); "
         "Built with Fish Audio",
         revision=DRAMA3_BUILD_REVISION,
+        legacy=(
+            "fishaudio__drama-3__int4",
+            (
+                "config.json",
+                convert.INDEX,
+                *(f"model-{i:05d}-of-00011.safetensors" for i in range(1, 12)),
+                *convert.ASSETS,
+                "NOTICE",
+                "quant_stats.json",
+            ),
+        ),
         fallback=Source(
             "fishaudio__drama-3",
             (

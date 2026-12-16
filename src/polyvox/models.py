@@ -69,6 +69,8 @@ class ModelSpec:
     # What the setting names when it isn't configured and the model isn't downloaded: an id that
     # loading fetches (Hugging Face / ModelScope); "" = not available until downloaded.
     default: str = ""
+    # An older installation can still be used if the current layout is absent.
+    legacy: tuple[str, tuple[str, ...]] | None = None
 
     def ways(self) -> list[dict]:
         """How it can be downloaded, when there's a choice: the build, or its source converted here
@@ -79,8 +81,17 @@ class ModelSpec:
         return [{"id": "prebuilt", "size_mb": self.size_mb}, {"id": "convert", "size_mb": convert},
                 {"id": "convert_keep", "size_mb": convert}]  # fmt: skip
 
+    def _installed(self, models_dir: Path) -> Path | None:
+        for layout in ((self.folder, self.files), self.legacy):
+            if layout:
+                name, files = layout
+                root = models_dir / name
+                if all((root / f).is_file() for f in files):
+                    return root
+        return None
+
     def path(self, models_dir: Path) -> Path:
-        folder = models_dir / self.folder
+        folder = self._installed(models_dir) or models_dir / self.folder
         return folder / self.entry if self.entry else folder
 
     @property
@@ -89,8 +100,7 @@ class ModelSpec:
         return (self.fallback.repo if self.fallback else None) or self.repo
 
     def downloaded(self, models_dir: Path) -> bool:
-        folder = models_dir / self.folder
-        return all((folder / f).is_file() for f in self.files)
+        return self._installed(models_dir) is not None
 
 
 _HF_ASR_FILES = (

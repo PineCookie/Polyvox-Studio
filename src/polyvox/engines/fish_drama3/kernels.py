@@ -16,6 +16,8 @@ import torch.nn.functional as F
 import triton
 import triton.language as tl
 
+from .convert import ATTENTION_GROUP, quantize_int8
+
 GROUP = 128
 
 
@@ -247,7 +249,7 @@ def int4_gemv(x: torch.Tensor, x_rows: torch.Tensor, slots: torch.Tensor, qweigh
     return out[0] if split == 1 else out.sum(0)
 
 
-INT8_GROUP = 128
+INT8_GROUP = ATTENTION_GROUP
 
 
 @triton.jit
@@ -281,14 +283,14 @@ class Int8Linear(torch.nn.Module):
     """A linear layer (no bias) in 8 bits: symmetric, one fp16 scale per 128 weights along the input.
     Made from a weight [N, K]; one token reads the 8-bit weights (Triton), more unpack them first."""
 
-    def __init__(self, weight: torch.Tensor, group: int = INT8_GROUP):
+    def __init__(self, weight: torch.Tensor, group: int = INT8_GROUP, *, scales: torch.Tensor | None = None):
+        """Pass a dense [N, K] weight, or a packed [K, N] INT8 weight with scales."""
         super().__init__()
-        n, k = weight.shape
-        w = weight.t().float().reshape(k // group, group, n)  # [groups, G, N]
-        scale = (w.abs().amax(1, keepdim=True) / 127.0).clamp_min(1e-12)
-        self.q = (w / scale).round().clamp(-127, 127).to(torch.int8).reshape(k, n).contiguous()
-        self.scales = scale.reshape(k // group, n).half().contiguous()
-        self.group, self.in_features, self.out_features = group, k, n
+        if scales is None:
+            weight, scales = quantize_int8(weight, group)
+        self.q, self.scales = weight, scales
+        self.group = group
+        self.in_features, self.out_features = weight.shape
 
     def weight(self, dtype=torch.bfloat16) -> torch.Tensor:
         """The unpacked weight [N, K]."""
