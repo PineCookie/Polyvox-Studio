@@ -472,6 +472,14 @@ through an SSH tunnel. It answers to `localhost` and IP addresses; to open it by
 a machine name, add the name to `POLYVOX_ALLOWED_HOSTS`. Changes sent from
 other websites open in the browser are refused.
 
+Queued speech is private to the submitting browser's cookie jar. API clients
+must keep the cookie returned by `POST /api/tts/jobs` for status, cancellation
+and audio requests. Poll the job directly. The shared event stream still shows
+engine progress, but omits individual speech jobs. Download takes you want to
+keep promptly. They expire after an hour and can become unavailable sooner
+when the job history fills or the server restarts. Other Studio resources,
+including datasets, training and model settings, are shared.
+
 ## Models
 
 The **Models** tab lists every model the studio uses, grouped into text to speech,
@@ -497,7 +505,12 @@ they do (until one speech model is there, the other tabs point to the Models tab
 | RoFormer vocals / de-reverb / denoise | the optional Clean up step; the Convert tab's vocals and de-reverb steps | 0.9 GB each |
 | UVR MDX-Net Karaoke 2 | splitting lead and backing vocals (Convert tab) | 53 MB |
 
-Downloads come from Hugging Face, a mirror of it (hf-mirror.com, or any URL) or
+Hugging Face mirrors use anonymous downloads. Use `https://huggingface.co`
+for models requiring a Hugging Face login. Enter a mirror base URL without
+credentials, query parameters or a fragment. Switching back to Hugging Face
+preserves the original `HF_HUB_DISABLE_IMPLICIT_TOKEN` preference.
+
+Downloads come from Hugging Face, a mirror of it (such as hf-mirror.com) or
 ModelScope, fetch only the files that are used, and resume when interrupted. The
 source chosen in the Models tab is kept in the models folder (`.download-source`;
 until one is chosen, `POLYVOX_HF_ENDPOINT` sets it). A model downloaded while the

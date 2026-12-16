@@ -47,7 +47,11 @@ class Watcher:
 
     def changes(self, now: float) -> list[tuple[str, object]]:
         out: list[tuple[str, object]] = []
-        jobs = {job.id: JobOut(**job.public()).model_dump(mode="json") for job in self.s.jobs.all()}
+        # A long-lived stream predates the private cookie issued for a new take.
+        # Only the submitting client polls that job. Engine progress stays shared.
+        jobs = {
+            job.id: JobOut(**job.public()).model_dump(mode="json") for job in self.s.jobs.all() if job.kind != "tts"
+        }
         out += [("job", job) for id_, job in jobs.items() if self.jobs.get(id_) != job]
         self.jobs = jobs
 

@@ -14,3 +14,21 @@ __pycache__/
 
 # Local agent notes (machine-specific)
 CLAUDE.md
+/plan.md
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.netrc
+_netrc
+.pypirc
+.npmrc
+id_rsa
+id_ed25519

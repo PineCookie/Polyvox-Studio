@@ -8,6 +8,7 @@ its own subprocess manager (training.py).
 from __future__ import annotations
 
 import logging
+import secrets
 import threading
 import time
 import uuid
@@ -94,6 +95,7 @@ class Job:
     seconds_left: float | None = None  # of the current phase, from its rate so far
     rate: float | None = None  # done per second over the last few seconds (downloads: MB/s)
     _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
+    _owner: str | None = field(default=None, repr=False)
     _phase_start: tuple[float, int] = (0.0, 0)  # (time, done) when the phase began
     _recent: deque = field(default_factory=deque, repr=False)  # (time, done) of this phase's last RATE_WINDOW_S
 
@@ -138,20 +140,29 @@ class JobRunner:
         self._lock = threading.Lock()
         self._jobs: dict[str, Job] = {}
 
-    def start(self, kind: str, title: str, fn: Callable[[Job], dict], subject: str = "", label: str = "") -> Job:
+    def start(
+        self,
+        kind: str,
+        title: str,
+        fn: Callable[[Job], dict],
+        subject: str = "",
+        label: str = "",
+        *,
+        owner: str | None = None,
+    ) -> Job:
         """Run ``fn(job)`` in a thread; its return value becomes ``job.result``."""
-        job = Job(id=uuid.uuid4().hex[:12], kind=kind, title=title, subject=subject, label=label)
+        job = Job(id=uuid.uuid4().hex[:12], kind=kind, title=title, subject=subject, label=label, _owner=owner)
         with self._lock:
             self._jobs[job.id] = job
             self._prune()
         threading.Thread(target=self._run, args=(job, fn), daemon=True, name=f"job-{kind}-{job.id}").start()
         return job
 
-    def get(self, job_id: str) -> Job:
-        try:
-            return self._jobs[job_id]
-        except KeyError:
-            raise KeyError(f"Unknown job: {job_id}") from None
+    def get(self, job_id: str, owner: str = "") -> Job:
+        job = self._jobs.get(job_id)
+        if job is None or (job._owner is not None and not secrets.compare_digest(job._owner.encode(), owner.encode())):
+            raise KeyError(f"Unknown job: {job_id}")
+        return job
 
     def all(self) -> list[Job]:
         with self._lock:  # start / prune change the dict from other threads
@@ -164,8 +175,8 @@ class JobRunner:
         """The running job working on ``subject``, if any."""
         return next((j for j in self.all() if j.subject == subject and j.state == "running"), None)
 
-    def cancel(self, job_id: str) -> Job:
-        job = self.get(job_id)
+    def cancel(self, job_id: str, owner: str = "") -> Job:
+        job = self.get(job_id, owner)
         job._cancel.set()
         return job
 

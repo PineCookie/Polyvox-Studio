@@ -263,6 +263,11 @@ def keep_download_source(monkeypatch):
 
     monkeypatch.setattr(constants, "ENDPOINT", constants.ENDPOINT)
     monkeypatch.setattr(constants, "HUGGINGFACE_CO_URL_TEMPLATE", constants.HUGGINGFACE_CO_URL_TEMPLATE)
+    monkeypatch.setattr(constants, "HF_HUB_DISABLE_IMPLICIT_TOKEN", constants.HF_HUB_DISABLE_IMPLICIT_TOKEN)
+    if "HF_HUB_DISABLE_IMPLICIT_TOKEN" in os.environ:
+        monkeypatch.setenv("HF_HUB_DISABLE_IMPLICIT_TOKEN", os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"])
+    else:
+        monkeypatch.delenv("HF_HUB_DISABLE_IMPLICIT_TOKEN", raising=False)
     if "HF_ENDPOINT" in os.environ:
         monkeypatch.setenv("HF_ENDPOINT", os.environ["HF_ENDPOINT"])
     else:

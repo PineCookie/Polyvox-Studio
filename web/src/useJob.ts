@@ -1,5 +1,5 @@
 // Follow a background job until it ends: the server's events keep it current in the cache
-// (queries.ts useEvents); /api/jobs/{id} is polled only while the events are down.
+// (queries.ts useEvents). Private takes always poll because they aren't broadcast.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, getJob } from './api'
@@ -29,7 +29,11 @@ export function useJob<J extends Job>(onEnd: (job: J) => void, initial: J | null
     initialData: started ?? undefined,
     staleTime: Infinity, // the events bring changes
     refetchInterval: (q) =>
-      live || q.state.status === 'error' || (q.state.data as J | undefined)?.state !== 'running' ? false : JOB_POLL_MS,
+      (live && started?.kind !== 'tts') ||
+      q.state.status === 'error' ||
+      (q.state.data as J | undefined)?.state !== 'running'
+        ? false
+        : JOB_POLL_MS,
     retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < MAX_FAILURES - 1,
     retryDelay: (failures) => JOB_POLL_MS * (failures + 1),
     meta: { quiet: true },

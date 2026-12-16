@@ -252,3 +252,76 @@ def test_converting_keeps_the_source_only_when_asked(tmp_path, monkeypatch):
     assert built == [("fishaudio/drama-3", False), ("fishaudio/drama-3", True)]
     with pytest.raises(ValueError, match="can't be downloaded"):
         models.download(models.by_setting()["asr_model"], tmp_path, way="convert")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://user:password@example.org",
+        "https://user@example.org",
+        "https://example.org?token=private",
+        "https://example.org/path#secret",
+        "https://host:bad",
+        "https://",
+        "https://example.org\\@other.org",
+        "https://[bad",
+        "https://exa mple.org",
+        "https://example.org/%20?x",
+        "file:///data",
+    ],
+)
+def test_reject_sensitive_model_sources_before_writing(tmp_path, url):
+    with pytest.raises(ValueError) as exc:
+        models.save_endpoint(tmp_path, url)
+    assert url not in str(exc.value)
+    assert not (tmp_path / models.SOURCE_FILE).exists()
+
+
+@pytest.mark.parametrize("disabled", [None, "1"])
+def test_mirror_auth_for_implicit_loaders_and_workers(monkeypatch, disabled):
+    from huggingface_hub import constants
+    from huggingface_hub.utils import _headers
+
+    monkeypatch.setattr(models, "_initial_implicit_env", disabled)
+    monkeypatch.setattr(_headers, "get_token", lambda: "dummy-placeholder")
+    models.use_endpoint("https://mirror.invalid")
+    assert "authorization" not in _headers.build_hf_headers()
+    assert os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] == "1"
+    models.use_endpoint("")
+    assert os.environ.get("HF_HUB_DISABLE_IMPLICIT_TOKEN") == disabled
+    assert constants.HF_HUB_DISABLE_IMPLICIT_TOKEN == bool(disabled)
+    assert ("authorization" in _headers.build_hf_headers()) == (disabled is None)
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["https://mirror.invalid", "https://huggingface.co.invalid", "http://huggingface.co", "https://huggingface.co"],
+)
+def test_model_download_auth_is_bound_to_destination(tmp_path, monkeypatch, endpoint):
+    import httpx
+    import huggingface_hub
+    from huggingface_hub.utils import _headers
+
+    observed = []
+    monkeypatch.setattr(models, "_initial_implicit_env", None)
+    models.use_endpoint("")
+    monkeypatch.setattr(_headers, "get_token", lambda: "dummy-placeholder")
+
+    def respond(self, request, **kwargs):
+        observed.append((str(request.url).startswith(endpoint + "/"), "authorization" in request.headers))
+        return httpx.Response(
+            200,
+            request=request,
+            json={"id": "demo/test", "sha": "a" * 40, "siblings": [{"rfilename": "test.bin", "size": 3}]},
+        )
+
+    def download(repo, name, **kwargs):
+        observed.append(
+            (kwargs["endpoint"] == endpoint, "authorization" in _headers.build_hf_headers(token=kwargs["token"]))
+        )
+        (tmp_path / name).write_bytes(b"abc")
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    models._fetch_hf("demo/test", None, tmp_path, ("test.bin",), endpoint, lambda *_: None)
+    assert observed == [(True, endpoint == models.HF_ENDPOINT)] * 2

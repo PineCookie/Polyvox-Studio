@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from .. import models
 from ..jobs import Job
-from .context import Studio, checked, found
+from .context import Studio, checked, found, job_cookie
 from .schemas import DownloadIn, EndpointOut, EngineOut, JobOut, ModelOut, ModelsOut, SourceIn, StatusOut
 
 
@@ -104,11 +104,12 @@ def router(s: Studio) -> APIRouter:
         return JobOut(**jobs.start("download", f"Download {names}", run).public())
 
     @api.get("/api/jobs/{job_id}")
-    def job_status(job_id: str) -> JobOut:
-        return JobOut(**found(jobs.get, job_id).public())
+    def job_status(job_id: str, request: Request, response: Response) -> JobOut:
+        response.headers["Cache-Control"] = "private, no-store"
+        return JobOut(**found(jobs.get, job_id, request.cookies.get(job_cookie(job_id), "")).public())
 
     @api.post("/api/jobs/{job_id}/cancel")
-    def cancel_job(job_id: str) -> JobOut:
-        return JobOut(**found(jobs.cancel, job_id).public())
+    def cancel_job(job_id: str, request: Request) -> JobOut:
+        return JobOut(**found(jobs.cancel, job_id, request.cookies.get(job_cookie(job_id), "")).public())
 
     return api

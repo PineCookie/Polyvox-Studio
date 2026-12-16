@@ -31,6 +31,12 @@ from .phase_times import ONE_OFF, PhaseTimes
 
 logger = logging.getLogger(__name__)
 
+
+def job_cookie(job_id: str) -> str:
+    """One private cookie per take, including when several requests start concurrently."""
+    return f"polyvox_take_{job_id}"
+
+
 # Job kinds (JobRunner.start) of dataset work, which loads ASR / aligner / separation models.
 PREP_JOBS = ("import", "step", "normalize")
 # Job kinds that keep a speech or conversion engine on the GPU.

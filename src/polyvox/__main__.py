@@ -11,8 +11,10 @@ import sys
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 # A Hugging Face mirror also serves models loaded by id (downloaded to the
 # Hugging Face cache on first use); huggingface_hub reads it when imported.
-if mirror := os.environ.get("POLYVOX_HF_ENDPOINT", "").strip():
-    os.environ.setdefault("HF_ENDPOINT", mirror.rstrip("/"))
+if mirror := os.environ.get("POLYVOX_HF_ENDPOINT", "").strip() or os.environ.get("HF_ENDPOINT", ""):
+    from .models import use_endpoint
+
+    use_endpoint(mirror)
 
 
 SHUTDOWN_GRACE_S = 3

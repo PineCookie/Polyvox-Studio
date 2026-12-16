@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 import re
 import shutil
 import threading
@@ -18,10 +19,13 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
 HF_ENDPOINT = "https://huggingface.co"
+_IMPLICIT_ENV = "HF_HUB_DISABLE_IMPLICIT_TOKEN"
+_initial_implicit_env = os.environ.get(_IMPLICIT_ENV)
 # Speech models (and their helpers), voice conversion, dataset tools, audio clean-up.
 GROUPS = ("tts", "conversion", "dataset", "cleanup")
 WAYS = ("prebuilt", "convert", "convert_keep")  # ModelSpec.ways' ids
@@ -262,8 +266,22 @@ SOURCE_FILE = ".download-source"  # in the models folder: the download source ch
 def check_endpoint(url: str) -> str:
     """A download source as given ("" = huggingface.co), cleaned; ValueError when it isn't one."""
     url = url.strip().rstrip("/")
-    if url and not url.startswith(("http://", "https://")):
-        raise ValueError("The download source must be an http(s) URL.")
+    if not url:
+        return ""
+    try:
+        parts = urlsplit(url)
+        valid = (
+            parts.scheme in ("http", "https")
+            and parts.hostname
+            and parts.port != 0
+            and parts.username is None
+            and not re.search(r"[\\?#\s\x00-\x1f\x7f]", url)
+            and "%" not in parts.netloc
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError("Use an HTTP(S) model source without credentials, query parameters or fragments.")
     return url
 
 
@@ -271,17 +289,29 @@ def use_endpoint(url: str) -> None:
     """Make ``url`` ("" = huggingface.co) where models that aren't downloaded come from when first
     used, in this process (huggingface_hub reads its endpoint per call) and in the training
     processes it starts (HF_ENDPOINT). ModelScope models are unaffected."""
-    import os
-
     from huggingface_hub import constants
 
     endpoint = check_endpoint(url) or constants._HF_DEFAULT_ENDPOINT
+    # Transformers and other first-use loaders read the Hub globals. New workers
+    # inherit the environment. Keep the user's opt-out when switching back.
+    mirror = endpoint != HF_ENDPOINT
+    if mirror:
+        constants.HF_HUB_DISABLE_IMPLICIT_TOKEN = True
+        os.environ[_IMPLICIT_ENV] = "1"
     constants.ENDPOINT = endpoint
     constants.HUGGINGFACE_CO_URL_TEMPLATE = endpoint + "/{repo_id}/resolve/{revision}/{filename}"
     if url:
         os.environ["HF_ENDPOINT"] = endpoint
     else:
         os.environ.pop("HF_ENDPOINT", None)
+    if not mirror:
+        if _initial_implicit_env is None:
+            os.environ.pop(_IMPLICIT_ENV, None)
+        else:
+            os.environ[_IMPLICIT_ENV] = _initial_implicit_env
+        constants.HF_HUB_DISABLE_IMPLICIT_TOKEN = (
+            _initial_implicit_env or ""
+        ).upper() in constants.ENV_VARS_TRUE_VALUES
 
 
 def current_endpoint() -> str:
@@ -605,7 +635,11 @@ def _fetch_hf(
         total = sum((folder / f).stat().st_size for f in files)
         report(total, total)
         return
-    info = HfApi(endpoint=endpoint).model_info(repo, revision=revision, files_metadata=True)
+    # Pin both the destination and the auth policy for the whole download,
+    # even if the Models tab changes sources while a file is in flight.
+    endpoint = check_endpoint(endpoint or current_endpoint()) or HF_ENDPOINT
+    token = None if endpoint == HF_ENDPOINT else False
+    info = HfApi(endpoint=endpoint, token=token).model_info(repo, revision=revision, files_metadata=True)
     sizes = {s.rfilename: s.size or 0 for s in info.siblings}
     missing = [f for f in files if f not in sizes]
     if missing:
@@ -622,7 +656,9 @@ def _fetch_hf(
         received.reset()
 
         def fetch(name: str = name) -> None:
-            hf_hub_download(repo, name, local_dir=folder, endpoint=endpoint, revision=revision, tqdm_class=bar)
+            hf_hub_download(
+                repo, name, local_dir=folder, endpoint=endpoint, revision=revision, tqdm_class=bar, token=token
+            )
 
         def poll(name: str = name, done: int = done) -> None:
             report(done + min(max(received.bytes, _partial_bytes(folder)), sizes[name]), total)

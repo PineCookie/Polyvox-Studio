@@ -8,26 +8,29 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import Annotated
 
 import soundfile as sf
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from .. import engines, vram
 from ..data import audio_io, manifests, references
-from ..jobs import Job
+from ..jobs import Job, JobRunner
 from ..prep.aligner import AlignService
 from ..prep.asr import load_audio
-from .context import Studio, checked, found, same_gpu, save_upload
+from .context import Studio, checked, found, job_cookie, same_gpu, save_upload
 from .schemas import JobOut, ReferenceClipsIn, TakesIn, TakesOut, TranscriptOut, TtsProgressOut
 
 RESULTS = Path(tempfile.gettempdir()) / "polyvox-tts"  # a folder per synthesis job; older ones pruned
 KEEP_RESULTS = 30  # the UI fetches a finished take at once: these are only for a while
+RESULT_TTL = 3600
 PART_NAME = re.compile(r"part_\d+")
 
 
@@ -41,12 +44,27 @@ def temporary_wav() -> Path:
     return Path(name)
 
 
-def prune_results() -> None:
+def prune_results(jobs: JobRunner) -> None:
+    """Expire completed takes and abandoned results, leaving active jobs alone."""
     if not RESULTS.is_dir():
         return
-    folders = sorted((p for p in RESULTS.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True)
-    for old in folders[KEEP_RESULTS - 1 :]:
-        shutil.rmtree(old, ignore_errors=True)
+    folders = list(RESULTS.iterdir())
+    known = {j.id: j.finished for j in jobs.all() if j.kind == "tts"}
+    completed = []
+    for folder in folders:
+        if not re.fullmatch("[0-9a-f]{12}", folder.name) or folder.is_symlink() or folder.is_junction():
+            continue
+        try:
+            if folder.is_dir():
+                finished = known.get(folder.name, folder.stat().st_mtime)
+                if finished is not None:
+                    completed.append((finished, folder))
+        except FileNotFoundError:
+            continue  # another cleanup ran concurrently
+    cutoff = time.time() - RESULT_TTL
+    for i, (finished, folder) in enumerate(sorted(completed, reverse=True)):
+        if i >= KEEP_RESULTS or finished <= cutoff:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 @dataclasses.dataclass
@@ -223,7 +241,7 @@ def router(s: Studio) -> APIRouter:
         return Response(buf.getvalue(), media_type="audio/wav", headers=headers)
 
     @api.post("/api/tts/jobs", status_code=202)
-    def tts_job(form: Annotated[SynthesisForm, Depends(synthesis_form)]) -> JobOut:
+    def tts_job(form: Annotated[SynthesisForm, Depends(synthesis_form)], http: Request, response: Response) -> JobOut:
         """Speech for ``text`` as a job: queued behind earlier ones (phase "queued", total = how many
         are ahead), then "speaking" (done / total = takes finished / expected; total 0: not known
         ahead). Engines that speak a long text in takes leave each as part_<i> as it is done; the
@@ -235,9 +253,9 @@ def router(s: Studio) -> APIRouter:
 
         def run(job: Job) -> dict:
             try:
-                prune_results()
+                prune_results(s.jobs)
                 out = RESULTS / job.id
-                out.mkdir(parents=True)
+                out.mkdir(mode=0o700, parents=True)
                 parts = 0
 
                 def on_part(audio, rate: int) -> None:
@@ -257,18 +275,31 @@ def router(s: Studio) -> APIRouter:
                 for path in temporary:
                     path.unlink(missing_ok=True)
 
-        title = f"Speak “{form.text.strip()[:40]}”"
-        return JobOut(**s.jobs.start("tts", title, run, label=tts_engine.id).public())
+        owner = secrets.token_urlsafe(32)
+        job = s.jobs.start("tts", "Speech synthesis", run, label=tts_engine.id, owner=owner)
+        response.headers["Cache-Control"] = "private, no-store"
+        response.set_cookie(
+            job_cookie(job.id), owner, httponly=True, secure=http.url.scheme == "https", samesite="strict", path="/api"
+        )
+        # Retire cookies for jobs that have left the server's bounded history.
+        live = {job_cookie(j.id) for j in s.jobs.all() if j.kind == "tts"}
+        for key in http.cookies:
+            if re.fullmatch(r"polyvox_take_[0-9a-f]{12}", key) and key not in live:
+                response.delete_cookie(key, path="/api")
+        return JobOut(**job.public())
 
     @api.get("/api/tts/jobs/{job_id}/{name}", response_class=FileResponse)
-    def tts_job_file(job_id: str, name: str) -> FileResponse:
+    def tts_job_file(job_id: str, name: str, request: Request) -> FileResponse:
         """A synthesis job's audio: "take" (the whole, once done) or "part_<i>" (a finished take)."""
         if not re.fullmatch(r"[\w-]+", job_id) or not (name == "take" or PART_NAME.fullmatch(name)):
+            raise HTTPException(404, "No such file.")
+        job = found(s.jobs.get, job_id, request.cookies.get(job_cookie(job_id), ""))
+        if job.kind != "tts" or (job.finished is not None and time.time() - job.finished >= RESULT_TTL):
             raise HTTPException(404, "No such file.")
         path = RESULTS / job_id / f"{name}.wav"
         if not path.is_file():
             raise HTTPException(404, "No such file (kept for the last few syntheses).")
-        return FileResponse(path, media_type="audio/wav")
+        return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
 
     cpu_align: list[AlignService] = []  # for edits whose engine holds the aligner's GPU
 

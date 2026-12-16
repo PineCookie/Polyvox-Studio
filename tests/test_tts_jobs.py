@@ -116,3 +116,60 @@ def test_turns_go_in_order_and_a_cancelled_wait_gives_its_turn_up():
     for thread in threads:
         thread.join(5)
     assert order == ["first", "second", "third"]
+
+
+def test_private_take_is_not_broadcast_or_readable_by_other_clients(client, monkeypatch):
+    from polyvox.server.events import Watcher
+
+    studio = client.app.state.studio
+    other = TestClient(client.app)
+
+    def speak(req):
+        req.on_part(np.zeros(240, dtype=np.float32), 24000)
+        return SynthesisResult(24000, np.zeros(240, dtype=np.float32), 1)
+
+    monkeypatch.setattr(studio.registry["voxcpm"], "synthesize", speak)
+    response = client.post("/api/tts/jobs", data={"text": "private text"})
+    assert "HttpOnly" in response.headers["set-cookie"]
+    assert "private text" not in response.text
+    job_id = response.json()["id"]
+    assert finished(client, job_id)["state"] == "done"
+    assert job_id not in str(Watcher(studio).changes(1.0))
+    assert other.get(f"/api/jobs/{job_id}").status_code == 404
+    assert other.post(f"/api/jobs/{job_id}/cancel").status_code == 404
+    for name in ("take", "part_0"):
+        path = f"/api/tts/jobs/{job_id}/{name}"
+        assert other.get(path).status_code == 404
+        take = client.get(path)
+        assert take.status_code == 200 and "no-store" in take.headers["cache-control"]
+    assert all(v not in response.text for v in response.cookies.values())
+
+
+def test_expired_results_are_denied_then_pruned(client):
+    job_id = client.post("/api/tts/jobs", data={"text": "private text"}).json()["id"]
+    finished(client, job_id)
+    runner = client.app.state.studio.jobs
+    job = next(j for j in runner.all() if j.id == job_id)
+    job.finished = time.time() - tts.RESULT_TTL - 1
+    assert client.get(f"/api/tts/jobs/{job_id}/take").status_code == 404
+    tts.prune_results(runner)
+    assert not (tts.RESULTS / job_id).exists()
+
+
+def test_cleanup_keeps_active_jobs_and_unrelated_dirs(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setattr(tts, "RESULTS", tmp_path)
+    runner = jobs.JobRunner()
+    release = threading.Event()
+    active = runner.start("tts", "Speech synthesis", lambda j: release.wait(5) and {})
+    try:
+        for name in (active.id, "unrelated", "0123456789ab"):
+            folder = tmp_path / name
+            folder.mkdir()
+            os.utime(folder, (1, 1))
+        tts.prune_results(runner)
+        assert (tmp_path / active.id).is_dir() and (tmp_path / "unrelated").is_dir()
+        assert not (tmp_path / "0123456789ab").exists()
+    finally:
+        release.set()

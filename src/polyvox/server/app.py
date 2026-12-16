@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import json
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -103,12 +104,26 @@ def create_app(
     if studio.updates:
         studio.updates.start()  # in the background: a slow or blocked GitHub never delays anything
 
+    async def clean_results():
+        while True:
+            try:
+                await asyncio.to_thread(tts.prune_results, studio.jobs)
+            except OSError:
+                logger.warning("Unable to clean expired synthesis results", exc_info=True)
+            await asyncio.sleep(60)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
-        if studio.updates:
-            studio.updates.stop()
-        studio.training.shutdown()  # saves a checkpoint
+        cleanup = asyncio.create_task(clean_results())
+        try:
+            yield
+        finally:
+            cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await cleanup
+            if studio.updates:
+                studio.updates.stop()
+            studio.training.shutdown()  # saves a checkpoint
 
     app = FastAPI(title="Polyvox Studio", lifespan=lifespan)
     app.state.studio = studio
